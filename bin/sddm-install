@@ -1,0 +1,78 @@
+#!/bin/bash
+
+# Put SDDM with the SilentSDDM theme in place of greetd. Run with sudo after
+# installing the packages (yay -S sddm sddm-silent-theme). It takes effect at
+# the next reboot; nothing running is stopped.
+#
+#   sudo sddm-install            install or update
+#   sudo sddm-install --remove   go back to greetd
+#
+# The colours, font, wallpaper and monitor layout come from
+# /var/lib/aayork-greeter, which bin/greeter-sync keeps current.
+
+set -euo pipefail
+
+SHELL_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+APP=/etc/aayork-sddm
+DATA=/var/lib/aayork-greeter
+THEME=/usr/share/sddm/themes/silent
+CONF=/etc/sddm.conf.d/10-aayork.conf
+
+if [[ $EUID -ne 0 || -z ${SUDO_USER:-} ]]; then
+  echo "Run this with sudo from your own account: sudo $0 ${*:-}" >&2
+  exit 1
+fi
+
+if [[ ${1:-} == --remove ]]; then
+  systemctl disable sddm.service 2>/dev/null || true
+  systemctl enable --force greetd.service
+  echo "greetd is back at the next reboot. SDDM and its settings were left installed."
+  exit 0
+fi
+
+for f in /usr/bin/sddm /usr/bin/Hyprland "$THEME/Main.qml" "$THEME/metadata.desktop"; do
+  [[ -e $f ]] || { echo "Missing $f; first run: yay -S sddm sddm-silent-theme" >&2; exit 1; }
+done
+
+install -d -m 755 -o "$SUDO_USER" -g "$(id -gn "$SUDO_USER")" "$DATA"
+sudo -u "$SUDO_USER" -H "$SHELL_ROOT/bin/greeter-sync"
+[[ -s $DATA/silent.conf && -e $DATA/background.jpg ]] || { echo "greeter-sync did not write $DATA/silent.conf" >&2; exit 1; }
+
+# Theme: the synced settings and wallpaper, beside the presets it ships with.
+ln -sfn "$DATA/silent.conf" "$THEME/configs/aayork.conf"
+ln -sfn "$DATA/background.jpg" "$THEME/backgrounds/aayork.jpg"
+sed -i 's|^ConfigFile=.*|ConfigFile=configs/aayork.conf|' "$THEME/metadata.desktop"
+
+# Account picture: the AccountsService one, where SDDM looks for pictures.
+for icon in /var/lib/AccountsService/icons/*; do
+  [[ -f $icon ]] && ln -sfn "$icon" "/usr/share/sddm/faces/$(basename "$icon").face.icon"
+done
+
+# The compositor for the login screen: bare Hyprland, so it has the desktop's
+# mode, scale and HDR state.
+install -d -m 755 "$APP"
+install -m 644 "$SHELL_ROOT/sddm/hyprland.lua" "$APP/hyprland.lua"
+
+install -d -m 755 /etc/sddm.conf.d
+cat >"$CONF" <<CONF_END
+# Written by aayork-quickshell/bin/sddm-install.
+[General]
+DisplayServer=wayland
+InputMethod=qtvirtualkeyboard
+GreeterEnvironment=QML2_IMPORT_PATH=$THEME/components/,QT_IM_MODULE=qtvirtualkeyboard,XDG_DATA_HOME=$DATA/data,XCURSOR_PATH=$DATA/data/icons:/usr/share/icons
+
+[Theme]
+Current=silent
+
+[Wayland]
+CompositorCommand=/usr/bin/Hyprland -c $APP/hyprland.lua
+CONF_END
+chmod 644 "$CONF"
+
+# Only now swap the services, for the next boot.
+systemctl disable greetd.service
+systemctl enable --force sddm.service
+
+echo "Installed. SDDM shows at the next reboot."
+echo "If it goes wrong: Ctrl+Alt+F2, log in, then"
+echo "  sudo $SHELL_ROOT/bin/sddm-install --remove && sudo reboot"

@@ -76,6 +76,29 @@ monitors="$HOME/.config/hypr/hyprmoncfg-monitors.lua"
 [[ -f $monitors ]] || monitors="$HOME/.config/hypr/hyprland.lua"
 awk '/^hl\.monitor\(\{/ { on = 1 } on { print } on && /^\}\)/ { on = 0 }' "$monitors" >"$DATA/monitors.lua"
 
+# SilentSDDM (bin/sddm-install links its config and background to these).
+# The theme multiplies sizes by Qt's whole-number screen scale on top of the
+# scaling Qt already does, so undo that: 1.6 -> 2 -> 0.5.
+scale=$(awk -F= '/^ *scale *=/ { gsub(/[^0-9.]/, "", $2); s = $2; exit }
+  END { c = int(s); if (c < s) c++; if (c < 1) c = 1; printf "%.4f", 1 / c }' "$DATA/monitors.lua")
+sddm_args=(-e "s/^scale = .*/scale = $scale/" -e "s/{{font}}/${family//\//}/g")
+while IFS='=' read -r key value; do
+  key=${key//[[:space:]]/}
+  value=$(grep -oE '#[0-9A-Fa-f]{6}' <<<"$value") || continue
+  sddm_args+=(-e "s/{{$key}}/$value/g")
+done <"$DATA/colors.toml"
+sed "${sddm_args[@]}" "$SHELL_ROOT/sddm/silent.conf.tpl" >"$DATA/silent.conf.new" && mv -f "$DATA/silent.conf.new" "$DATA/silent.conf"
+if [[ -s $DATA/background.name ]]; then
+  # Dimmed here by multiplying, which keeps the colours. The theme's own
+  # brightness setting subtracts from each channel and oversaturates them.
+  magick "$DATA/$(cat "$DATA/background.name")" -evaluate multiply 0.55 -quality 90 "jpg:$DATA/background.jpg.new" &&
+    mv -fT "$DATA/background.jpg.new" "$DATA/background.jpg"
+else
+  # No still wallpaper: a plain picture in the theme's background colour.
+  rm -f "$DATA/background.jpg"
+  magick -size 64x64 "xc:$(grep -oP '^background\s*=\s*"\K#[0-9A-Fa-f]{6}' "$DATA/colors.toml")" "$DATA/background.jpg"
+fi
+
 chmod -R a+rX "$DATA"
 $quiet || echo "Login screen synced to $DATA"
 exit 0
