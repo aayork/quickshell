@@ -34,7 +34,7 @@ into /opt/aayork-desktop, which takes a while (longest on Debian 13 and
 
 Extras, off unless asked for:
   --with-bose         Bose controls in the launcher's headphones: panel
-  --with-razer        Razer mouse DPI/polling settings (installs OpenRazer)
+  --with-razer        Razer mouse DPI/polling settings (udev rule, no driver)
   --with-things       Things 3 to-dos on the bar (installs Go and things-cli)
   --with-tailscale    Tailscale (the bar shows it whenever it is installed)
   --with-greeter      the Quickshell login screen on greetd (Arch only)

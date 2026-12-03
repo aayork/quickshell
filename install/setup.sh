@@ -232,6 +232,16 @@ setup_things() {
   info "Sign in from things: in the launcher."
 }
 
+setup_razer() {
+  $WITH_RAZER || return 0
+  step "Razer mouse (udev rule)"
+  # bin/mouse opens the mouse's hidraw nodes itself; no OpenRazer needed.
+  if as_root install -Dm644 "$SHELL_DIR/install/70-aayork-razer.rules" /etc/udev/rules.d/70-aayork-razer.rules \
+    && as_root udevadm control --reload \
+    && as_root udevadm trigger --subsystem-match=hidraw --action=change; then ok "rule installed"
+  else warn "could not install the udev rule; the mouse: panel will not reach the mouse"; fi
+}
+
 setup_greeter() {
   $WITH_GREETER || return 0
   step "Login screen (greetd)"
@@ -258,5 +268,6 @@ setup_user() {
   setup_theme
   setup_services
   setup_things
+  setup_razer
   setup_greeter
 }

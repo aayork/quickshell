@@ -48,8 +48,4 @@ install_arch() {
     "$helper" -S --needed --noconfirm "${aur[@]}"
   fi
 
-  if $WITH_RAZER; then
-    as_root gpasswd -a "$USER" plugdev >/dev/null 2>&1 || true
-    as_root gpasswd -a "$USER" openrazer >/dev/null 2>&1 || true
-  fi
 }

@@ -54,7 +54,7 @@ check_all() {
 
   # Optional extras the user asked for.
   if ${WITH_RAZER:-false}; then
-    python3 -c "import openrazer.client" 2>/dev/null || missing+=("python: openrazer (--with-razer)")
+    [[ -e /etc/udev/rules.d/70-aayork-razer.rules ]] || missing+=("udev rule 70-aayork-razer.rules (--with-razer)")
   fi
   if ${WITH_THINGS:-false}; then
     have things-cli || [[ -x $HOME/go/bin/things-cli ]] || missing+=("things-cli (--with-things)")

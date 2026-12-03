@@ -138,8 +138,4 @@ EOF_MAGICK
     step "Installing Tailscale (tailscale.com/install.sh)"
     curl -fsSL https://tailscale.com/install.sh | as_root sh
   fi
-  if $WITH_RAZER; then
-    as_root gpasswd -a "$USER" plugdev >/dev/null 2>&1 || true
-    as_root gpasswd -a "$USER" openrazer >/dev/null 2>&1 || true
-  fi
 }

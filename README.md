@@ -36,7 +36,7 @@ Off unless asked for, and switchable later in Settings › Shell › Extras:
 
 ```
 --with-bose        Bose controls in the launcher's headphones: panel
---with-razer       Razer mouse DPI and polling (installs OpenRazer)
+--with-razer       Razer mouse DPI and polling (a udev rule; no OpenRazer)
 --with-things      Things 3 to-dos in the launcher (things:) and clock (installs things-cli)
 --with-tailscale   Tailscale (shown on the bar whenever it is installed)
 --with-greeter     Quickshell login screen on greetd (Arch only)

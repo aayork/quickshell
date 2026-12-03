@@ -1,0 +1,6 @@
+# Razer mice for bin/mouse (the launcher's mouse: panel): lets the person at
+# the seat open the mouse's hidraw nodes, so DPI, polling rate and battery are
+# read and set from userspace without the OpenRazer kernel module.
+# Installed to /etc/udev/rules.d by install.sh --with-razer. Numbered below
+# 73 so systemd-logind's uaccess tag takes effect.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", TAG+="uaccess"

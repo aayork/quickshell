@@ -76,7 +76,7 @@ Singleton {
       }
 
       // Widgets for particular hardware or accounts, off unless turned on:
-      // Bose headphones, a Razer mouse (OpenRazer), Things 3 (things-cli).
+      // Bose headphones, a Razer mouse (hidraw, bin/mouse), Things 3 (things-cli).
       property JsonObject features: JsonObject {
         property bool bose: false
         property bool mouse: false

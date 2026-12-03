@@ -3,7 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Razer mouse: DPI and polling rate through OpenRazer, acceleration and
+// Razer mouse: DPI and polling rate over hidraw (bin/mouse), acceleration and
 // sensitivity through Hyprland. bin/mouse does the talking; this keeps its
 // last answer and queues changes the same way the Bose service does.
 Singleton {
@@ -118,7 +118,7 @@ Singleton {
   }
 
   // Runs with the shell: reports DPI button presses straight away, saves
-  // them, and puts the saved DPI back after the mouse or daemon resets.
+  // them, and puts the saved DPI back after the mouse resets.
   Process {
     id: watchProcess
     running: root.enabled

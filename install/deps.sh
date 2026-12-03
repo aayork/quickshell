@@ -159,8 +159,9 @@ DEB_BUILD_PKGS=(
 # ---- Optional extras (--with-...) ------------------------------------------
 ARCH_PKGS_BOSE=(bluez-utils)
 DEB_PKGS_BOSE=(bluez)
-ARCH_PKGS_RAZER=(openrazer-daemon python-openrazer python-dbus)
-DEB_PKGS_RAZER=(openrazer-meta python3-openrazer python3-dbus)
+# Razer: no packages, bin/mouse talks to the mouse over hidraw (udev rule in setup.sh).
+ARCH_PKGS_RAZER=()
+DEB_PKGS_RAZER=()
 ARCH_PKGS_THINGS=(go)
 DEB_PKGS_THINGS=(golang-go)
 ARCH_PKGS_TAILSCALE=(tailscale)
