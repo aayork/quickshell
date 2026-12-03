@@ -2,13 +2,13 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Bluetooth
+import Quickshell.Services.Pipewire
 import qs.services
 import qs.theme
 import qs.ui
 
-// Quick settings: session buttons, now playing (with a switch between players),
-// output, per-app and input volume, and the Wi-Fi and
-// Bluetooth switches.
+// Quick settings, in three groups: connections (Wi-Fi, Bluetooth), now playing
+// (with a switch between players), and sound (output, input, per-app levels).
 // Scroll on the button changes the volume, right click mutes.
 BarButton {
   id: root
@@ -20,14 +20,6 @@ BarButton {
   readonly property var pairedDevices: Bluetooth.devices.values.filter(d => d.paired || d.connected)
   readonly property var connectedDevices: pairedDevices.filter(d => d.connected)
   property bool showDevices: false
-  // Session action waiting for its second click.
-  property string armed: ""
-
-  Timer {
-    id: disarm
-    interval: 3000
-    onTriggered: root.armed = ""
-  }
 
   // The two-switch icon is its own one-glyph font (assets/build-glyph.py), so
   // the text renderer pixel-snaps it like the Nerd Font icons beside it. With
@@ -56,10 +48,28 @@ BarButton {
     property var node: null
     property var devices: []
     property bool input: false
+    // Show a live level under the slider. Listens to the device only while on.
+    property bool monitoring: false
     signal devicePicked(var node)
+    // Override the picker's entries (outputs list one per jack).
+    property var options: devices.map(n => ({ label: Audio.label(n), value: n.id }))
+    property var current: node ? node.id : null
+    property var pick: null
 
     readonly property bool muted: Audio.muted(node)
     readonly property real level: Audio.volume(node)
+
+    // Peak on a -60..0 dB scale, so normal speech fills a useful part of the bar.
+    readonly property real meter: {
+      if (!peakMonitor.enabled || peakMonitor.peak <= 0.001) return 0
+      return Math.max(0, Math.min(1, 1 + 20 * Math.log10(peakMonitor.peak) / 60))
+    }
+
+    PwNodePeakMonitor {
+      id: peakMonitor
+      node: section.input ? section.node : null
+      enabled: section.monitoring && section.node !== null && !section.muted
+    }
 
     Layout.fillWidth: true
     spacing: 6
@@ -67,6 +77,7 @@ BarButton {
     SectionHeader { text: section.title }
 
     RowLayout {
+      id: levelRow
       Layout.fillWidth: true
       spacing: Theme.spacing
 
@@ -80,6 +91,7 @@ BarButton {
       }
 
       Slider {
+        id: levelSlider
         Layout.fillWidth: true
         value: section.level
         opacity: section.muted ? 0.5 : 1
@@ -96,12 +108,34 @@ BarButton {
       }
     }
 
+    // Live input level, on its own line and lined up with the slider.
+    Rectangle {
+      visible: section.input
+      Layout.fillWidth: true
+      Layout.leftMargin: levelSlider.x
+      Layout.rightMargin: levelRow.width - levelSlider.x - levelSlider.width
+      Layout.topMargin: -2
+      Layout.bottomMargin: 4
+      implicitHeight: 3
+      radius: Theme.controlRadius
+      color: Theme.track
+
+      Rectangle {
+        width: parent.width * section.meter
+        height: parent.height
+        radius: parent.radius
+        color: section.meter > 0.95 ? Theme.red : section.meter > 0.8 ? Theme.yellow : Theme.green
+        Behavior on width { NumberAnimation { duration: 70 } }
+      }
+    }
+
     Select {
       Layout.fillWidth: true
       visible: section.devices.length > 0
-      options: section.devices.map(n => ({ label: Audio.label(n), value: n.id }))
-      current: section.node ? section.node.id : null
+      options: section.options
+      current: section.current
       onPicked: function(value) {
+        if (section.pick) { section.pick(value); return }
         var node = section.devices.find(n => n.id === value)
         if (node) section.devicePicked(node)
       }
@@ -159,7 +193,6 @@ BarButton {
     contentHeight: column.implicitHeight
 
     onOpenChanged: {
-      root.armed = ""
       if (open) Media.refreshPosition()
       else root.showDevices = false
     }
@@ -176,68 +209,39 @@ BarButton {
       width: parent.width
       spacing: 12
 
-      // Session: lock, suspend, log out, restart, shut down. The ones that
-      // end the session need a second click.
-      RowLayout {
-        Layout.fillWidth: true
-        spacing: 6
-        uniformCellSizes: true
-
-        Repeater {
-          model: Session.actions
-
-          Rectangle {
-            id: sessionButton
-            required property var modelData
-
-            readonly property bool armed: root.armed === modelData.id
-
-            Layout.fillWidth: true
-            implicitHeight: 34
-            radius: Theme.controlRadius
-            // The ones that end the session warn in red as soon as they are hovered.
-            readonly property bool warning: modelData.confirm && sessionMouse.containsMouse
-
-            color: armed ? Theme.red
-              : warning ? Theme.alpha(Theme.red, 0.22)
-              : sessionMouse.containsMouse ? Theme.pressed : Theme.alpha(Theme.foreground, 0.05)
-            border.width: 1
-            border.color: warning || armed ? Theme.alpha(Theme.red, 0.6) : Theme.alpha(Theme.foreground, 0.12)
-
-            Label {
-              anchors.centerIn: parent
-              text: Icons.glyph(sessionButton.modelData.icon)
-              color: sessionButton.armed ? Theme.background : sessionButton.warning ? Theme.red : Theme.foreground
-              font.pixelSize: Theme.iconLarge
-              elide: Text.ElideNone
-            }
-
-            MouseArea {
-              id: sessionMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              onClicked: {
-                if (sessionButton.modelData.confirm && !sessionButton.armed) {
-                  root.armed = sessionButton.modelData.id
-                  disarm.restart()
-                  return
-                }
-                root.armed = ""
-                popup.close()
-                Session.run(sessionButton.modelData.id)
-              }
-            }
-          }
-        }
+      SwitchRow {
+        icon: Net.icon
+        title: "Network"
+        status: Net.status
+        available: Net.wifiDevice !== null
+        checked: Net.wifiEnabled
+        onToggled: Net.setWifiEnabled(!Net.wifiEnabled)
       }
 
-      Label {
-        visible: root.armed !== ""
-        text: root.armed !== "" ? "Click again to " + Session.actions.find(a => a.id === root.armed).label.toLowerCase() : ""
-        color: Theme.red
-        font.pixelSize: Theme.fontSmall
-        Layout.alignment: Qt.AlignHCenter
-        Layout.topMargin: -6
+      SwitchRow {
+        icon: !root.bluetoothOn ? Icons.bluetoothOff
+          : root.connectedDevices.length > 0 ? Icons.bluetoothConnected : Icons.bluetooth
+        title: "Bluetooth"
+        status: !root.adapter ? "Unavailable"
+          : !root.bluetoothOn ? "Off"
+          : root.connectedDevices.length > 0 ? root.connectedDevices.map(d => d.name).join(", ")
+          : "On"
+        available: root.adapter !== null
+        checked: root.bluetoothOn
+        expandable: root.bluetoothOn
+        expanded: root.showDevices
+        onToggled: btPanel.setPower(!root.bluetoothOn)
+        onExpandClicked: root.showDevices = !root.showDevices
+      }
+
+      // Paired devices, plus a scan for new ones while this is open.
+      BluetoothPanel {
+        id: btPanel
+        visible: root.showDevices && root.bluetoothOn
+        showHeader: false
+        active: popup.open && root.showDevices
+        Layout.fillWidth: true
+        Layout.leftMargin: 32
       }
 
       Separator { Layout.fillWidth: true }
@@ -359,7 +363,18 @@ BarButton {
         title: "OUTPUT"
         node: Audio.sink
         devices: Audio.sinks
-        onDevicePicked: function(node) { Audio.setDefaultSink(node) }
+        options: Audio.outputs
+        current: Audio.currentOutput
+        pick: Audio.pickOutput
+      }
+
+      Volume {
+        title: "INPUT"
+        input: true
+        monitoring: popup.open
+        node: Audio.source
+        devices: Audio.sources
+        onDevicePicked: function(node) { Audio.setDefaultSource(node) }
       }
 
       // Per-app levels, relative to the output volume.
@@ -411,51 +426,6 @@ BarButton {
             }
           }
         }
-      }
-
-      Volume {
-        title: "INPUT"
-        input: true
-        node: Audio.source
-        devices: Audio.sources
-        onDevicePicked: function(node) { Audio.setDefaultSource(node) }
-      }
-
-      Separator { Layout.fillWidth: true }
-
-      SwitchRow {
-        icon: Net.icon
-        title: "Network"
-        status: Net.status
-        available: Net.wifiDevice !== null
-        checked: Net.wifiEnabled
-        onToggled: Net.setWifiEnabled(!Net.wifiEnabled)
-      }
-
-      SwitchRow {
-        icon: !root.bluetoothOn ? Icons.bluetoothOff
-          : root.connectedDevices.length > 0 ? Icons.bluetoothConnected : Icons.bluetooth
-        title: "Bluetooth"
-        status: !root.adapter ? "Unavailable"
-          : !root.bluetoothOn ? "Off"
-          : root.connectedDevices.length > 0 ? root.connectedDevices.map(d => d.name).join(", ")
-          : "On"
-        available: root.adapter !== null
-        checked: root.bluetoothOn
-        expandable: root.bluetoothOn
-        expanded: root.showDevices
-        onToggled: btPanel.setPower(!root.bluetoothOn)
-        onExpandClicked: root.showDevices = !root.showDevices
-      }
-
-      // Paired devices, plus a scan for new ones while this is open.
-      BluetoothPanel {
-        id: btPanel
-        visible: root.showDevices && root.bluetoothOn
-        showHeader: false
-        active: popup.open && root.showDevices
-        Layout.fillWidth: true
-        Layout.leftMargin: 32
       }
     }
   }
