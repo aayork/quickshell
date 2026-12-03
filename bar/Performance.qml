@@ -6,7 +6,7 @@ import qs.theme
 import qs.ui
 
 // System performance next to the workspaces: CPU, memory and GPU use and the
-// CPU temperature, each yellow when high and red when maxed. Click opens btop
+// CPU temperature, each on a yellow chip when high and a red one when maxed. Click opens btop
 // (bin/temps-monitor; clicking again closes it); right click shows the popup
 // with a few minutes of CPU/GPU use, memory details and every temperature.
 BarButton {
@@ -53,25 +53,50 @@ BarButton {
     Repeater {
       model: root.metrics
 
-      Row {
+      Item {
+        id: metric
         required property var modelData
-        visible: modelData.show
-        spacing: 2
+        readonly property int level: modelData.level
+        readonly property color chip: root.levelColor(level, "transparent")
+        // Dark or light, whichever reads best on the chip.
+        readonly property color chipText: Theme.contrast(Theme.background, chip) > Theme.contrast(Theme.brightForeground, chip)
+          ? Theme.background : Theme.brightForeground
 
-        Label {
-          anchors.verticalCenter: parent.verticalCenter
-          text: Icons.glyph(parent.modelData.glyph)
-          color: root.levelColor(parent.modelData.level, Theme.alpha(root.foreground, 0.55))
-          font.pixelSize: Theme.fontSmall
-          elide: Text.ElideNone
+        visible: modelData.show
+        implicitWidth: content.implicitWidth
+        implicitHeight: content.implicitHeight
+
+        // High values sit on a solid chip: red or yellow text alone is lost
+        // on a mid-toned wallpaper. The chip reaches into the spacing, so
+        // nothing moves when it appears.
+        Rectangle {
+          anchors.fill: parent
+          anchors.leftMargin: -3
+          anchors.rightMargin: -3
+          visible: metric.level > 0
+          radius: Theme.controlRadius
+          color: metric.chip
         }
-        Label {
-          anchors.verticalCenter: parent.verticalCenter
-          width: Math.max(implicitWidth, (parent.modelData.wide ? sizeDigits : digits).advanceWidth)
-          text: parent.modelData.text
-          color: root.levelColor(parent.modelData.level, root.foreground)
-          font.pixelSize: Theme.fontSize
-          elide: Text.ElideNone
+
+        Row {
+          id: content
+          spacing: 2
+
+          Label {
+            anchors.verticalCenter: parent.verticalCenter
+            text: Icons.glyph(metric.modelData.glyph)
+            color: metric.level > 0 ? metric.chipText : Theme.alpha(root.foreground, 0.55)
+            font.pixelSize: Theme.fontSmall
+            elide: Text.ElideNone
+          }
+          Label {
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.max(implicitWidth, (metric.modelData.wide ? sizeDigits : digits).advanceWidth)
+            text: metric.modelData.text
+            color: metric.level > 0 ? metric.chipText : root.foreground
+            font.pixelSize: Theme.fontSize
+            elide: Text.ElideNone
+          }
         }
       }
     }
