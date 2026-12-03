@@ -30,6 +30,19 @@ ColumnLayout {
     menu: root.path.length > 0 ? root.path[root.path.length - 1] : root.handle
   }
 
+  // Keep every menu above the shown one open too: once nothing holds a
+  // dbusmenu parent open, Quickshell drops its children, and the submenu
+  // being shown comes up empty (NordVPN's Pause, Settings, ...). The root is
+  // held for as long as the menu shows, so stepping in never lets go of it.
+  QsMenuOpener { menu: root.handle }
+  Instantiator {
+    model: root.path
+    delegate: QsMenuOpener {
+      required property var modelData
+      menu: modelData
+    }
+  }
+
   component Entry: Rectangle {
     id: entry
     property string label: ""
