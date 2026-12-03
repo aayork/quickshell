@@ -181,6 +181,12 @@ Scope {
     { id: "notes", title: "Notes", glyph: 0xF039B, words: "jot notepad scratchpad note memo alt+a", run: () => JotStore.openRequested() },
     { id: "new-note", title: "New Note", glyph: 0xF090C, words: "jot notes notepad scratchpad create write", run: () => { JotStore.newNote(""); JotStore.openRequested() } },
     { id: "capture", title: "Take a Screenshot", glyph: 0xF0E51, words: "screenshot capture region area window fullscreen scroll", run: () => Captures.menuRequested() },
+    // Started by Hyprland like every capture (see capture/CaptureMenu.qml).
+    { id: "record", title: Captures.recording ? "Stop Recording" : "Record Screen", glyph: 0xF0BDC, words: "screen recording video capture gif mp4 screencast",
+      run: () => {
+        if (Captures.recording) Captures.stopRecording()
+        else Hyprland.dispatch("hl.dsp.exec_cmd(\"" + Quickshell.shellDir + "/bin/screenshot record\")")
+      } },
     { id: "colorpicker", title: "Color Picker", glyph: 0xF0349, words: "colour pick hex hyprpicker", run: () => Quickshell.execDetached(["hyprpicker", "-a"]) },
     { id: "reload", title: "Reload Shell", glyph: 0xF0450, words: "restart quickshell", run: () => Quickshell.reload(true) }
   ].concat(windowCommands).filter(c => !scopes.some(s => s.keyword === c.id))

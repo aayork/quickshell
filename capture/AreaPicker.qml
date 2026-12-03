@@ -47,6 +47,7 @@ Scope {
   readonly property bool aio: mode === "allinone"
   property int timerSeconds: 5
   property bool recordPanel: false
+  property bool startOnRecord: false
   property bool recSystem: true
   property bool recMic: false
   property bool recCursor: true
@@ -57,7 +58,9 @@ Scope {
   Connections {
     target: Captures
     function onPickRequested(mode, monitor, frozen, out) {
-      root.mode = mode
+      // "record" is the All-In-One bar, opened on its recording panel.
+      root.startOnRecord = mode === "record"
+      root.mode = root.startOnRecord ? "allinone" : mode
       root.monitorName = monitor
       root.frozen = frozen
       root.out = out
@@ -75,7 +78,7 @@ Scope {
       surface.cy = p.y
       surface.seen = true
     }
-    recordPanel = false
+    recordPanel = startOnRecord
     if (aio) surface.initKept()
     open = true
     Captures.picking = true
