@@ -21,6 +21,8 @@ ShellRoot {
   readonly property bool nightLight: NightLight.active
   // Likewise the clipboard history, which has to be recording from the start.
   readonly property int clipboardEntries: Clipboard.entries.length
+  // And the Bluetooth pairing agent, without which pairing fails.
+  readonly property var bluetoothAgent: BluetoothAgent
 
   // Popups, toasts and overlays share the window corner radius. Bound here
   // because services already import the theme, so Theme cannot import Config.

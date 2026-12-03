@@ -442,69 +442,20 @@ BarButton {
           : "On"
         available: root.adapter !== null
         checked: root.bluetoothOn
-        expandable: root.bluetoothOn && root.pairedDevices.length > 0
+        expandable: root.bluetoothOn
         expanded: root.showDevices
-        onToggled: root.adapter.enabled = !root.adapter.enabled
+        onToggled: btPanel.setPower(!root.bluetoothOn)
         onExpandClicked: root.showDevices = !root.showDevices
       }
 
-      ColumnLayout {
+      // Paired devices, plus a scan for new ones while this is open.
+      BluetoothPanel {
+        id: btPanel
         visible: root.showDevices && root.bluetoothOn
+        showHeader: false
+        active: popup.open && root.showDevices
         Layout.fillWidth: true
         Layout.leftMargin: 32
-        spacing: 0
-
-        Repeater {
-          model: root.showDevices ? root.pairedDevices : []
-
-          Rectangle {
-            id: device
-            required property var modelData
-
-            Layout.fillWidth: true
-            implicitHeight: Theme.rowHeight
-            radius: Theme.controlRadius
-            color: deviceMouse.containsMouse ? Theme.hover : "transparent"
-
-            RowLayout {
-              anchors.fill: parent
-              anchors.leftMargin: 6
-              anchors.rightMargin: 6
-              spacing: Theme.spacing
-
-              Label {
-                text: device.modelData.name
-                color: device.modelData.connected ? Theme.accent : Theme.foreground
-                Layout.fillWidth: true
-              }
-              Label {
-                visible: device.modelData.connected && device.modelData.batteryAvailable
-                text: Math.round(device.modelData.battery * 100) + "%"
-                color: Theme.dim
-                font.pixelSize: Theme.fontSmall
-              }
-              Label {
-                text: device.modelData.pairing ? "Pairing…"
-                  : device.modelData.state === BluetoothDeviceState.Connecting ? "Connecting…"
-                  : device.modelData.connected ? (deviceMouse.containsMouse ? "Disconnect" : "Connected")
-                  : (deviceMouse.containsMouse ? "Connect" : "")
-                color: Theme.dim
-                font.pixelSize: Theme.fontSmall
-                elide: Text.ElideNone
-              }
-            }
-
-            MouseArea {
-              id: deviceMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              onClicked: {
-                if (device.modelData.connected) device.modelData.disconnect()
-                else device.modelData.connect()
-              }
-            }
-          }
-        }
       }
     }
   }

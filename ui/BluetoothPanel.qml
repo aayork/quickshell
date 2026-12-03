@@ -11,6 +11,8 @@ ColumnLayout {
 
   // Look for new devices. Set while the panel is on screen.
   property bool active: false
+  // The name + power row. Off where the host already has its own switch.
+  property bool showHeader: true
 
   readonly property var adapter: Bluetooth.defaultAdapter
   readonly property bool on: adapter !== null && adapter.enabled
@@ -30,6 +32,23 @@ ColumnLayout {
   onOnChanged: syncDiscovery()
   Component.onDestruction: if (adapter) adapter.discovering = false
 
+  // An rfkill soft block (airplane mode, a stray rfkill command) makes BlueZ
+  // refuse to power on, so clear it first.
+  function setPower(on) {
+    if (!adapter) return
+    if (on && adapter.state === BluetoothAdapterState.Blocked) {
+      Quickshell.execDetached(["rfkill", "unblock", "bluetooth"])
+      unblockRetry.restart()
+    } else {
+      adapter.enabled = on
+    }
+  }
+  Timer {
+    id: unblockRetry
+    interval: 600
+    onTriggered: if (root.adapter) root.adapter.enabled = true
+  }
+
   component Device: Rectangle {
     id: device
     required property var modelData
@@ -46,7 +65,11 @@ ColumnLayout {
       onClicked: {
         if (device.modelData.connected) device.modelData.disconnect()
         else if (device.modelData.paired) device.modelData.connect()
-        else device.modelData.pair()
+        else {
+          // Trusted devices reconnect by themselves when switched on.
+          device.modelData.trusted = true
+          device.modelData.pair()
+        }
       }
     }
 
@@ -104,6 +127,7 @@ ColumnLayout {
   }
 
   RowLayout {
+    visible: root.showHeader
     Layout.fillWidth: true
     spacing: Theme.spacing
 
@@ -116,11 +140,11 @@ ColumnLayout {
     Toggle {
       visible: root.adapter !== null
       checked: root.on
-      onToggled: root.adapter.enabled = !root.adapter.enabled
+      onToggled: root.setPower(!root.on)
     }
   }
 
-  Separator { Layout.fillWidth: true; visible: root.on }
+  Separator { Layout.fillWidth: true; visible: root.on && root.showHeader }
 
   SectionHeader { visible: root.on && root.paired.length > 0; text: "MY DEVICES" }
 
@@ -137,7 +161,7 @@ ColumnLayout {
 
   Label {
     visible: root.on && root.active && root.nearby.length === 0
-    text: "Nothing new in range yet"
+    text: root.adapter && root.adapter.discovering ? "Looking for devices…" : "Nothing new in range yet"
     color: Theme.dim
   }
 

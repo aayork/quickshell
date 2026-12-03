@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""BlueZ pairing agent for the shell.
+
+Without a registered agent BlueZ refuses any pairing that asks for a
+confirmation ("No agent available for request type 2"), which is how game
+controllers, phones and most headsets pair. Quickshell has no agent API, so
+the shell runs this for as long as it is up (services/BluetoothAgent.qml).
+
+It says yes only while the adapter is scanning, which the shell does only
+while its Bluetooth list is open, so a stranger cannot pair while nobody is
+looking. Passkeys a keyboard must type are shown as a notification.
+"""
+
+import subprocess
+import sys
+
+import dbus
+import dbus.service
+import dbus.mainloop.glib
+from gi.repository import GLib
+
+BUS = "org.bluez"
+AGENT_PATH = "/org/aayork/bluetooth/agent"
+AGENT_IFACE = "org.bluez.Agent1"
+
+
+class Rejected(dbus.DBusException):
+    _dbus_error_name = "org.bluez.Error.Rejected"
+
+
+def notify(title, body=""):
+    subprocess.Popen(["notify-send", "-a", "Bluetooth", "-i", "bluetooth", title, body],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+class Agent(dbus.service.Object):
+    def __init__(self, bus):
+        super().__init__(bus, AGENT_PATH)
+        self.bus = bus
+
+    def _device(self, path):
+        props = dbus.Interface(self.bus.get_object(BUS, path), "org.freedesktop.DBus.Properties")
+        return props.GetAll("org.bluez.Device1")
+
+    def _name(self, path):
+        try:
+            d = self._device(path)
+            return str(d.get("Alias") or d.get("Name") or d.get("Address"))
+        except dbus.DBusException:
+            return "device"
+
+    def _looking(self, path):
+        """True while the adapter this device belongs to is scanning, or the
+        device is already paired (a reconnecting device asking for a service)."""
+        try:
+            d = self._device(path)
+            if d.get("Paired") or d.get("Bonded"):
+                return True
+            adapter = dbus.Interface(self.bus.get_object(BUS, d["Adapter"]),
+                                     "org.freedesktop.DBus.Properties")
+            return bool(adapter.Get("org.bluez.Adapter1", "Discovering"))
+        except dbus.DBusException:
+            return False
+
+    def _allow(self, path, what):
+        if not self._looking(path):
+            print(f"rejected {what} from {self._name(path)}: not scanning", flush=True)
+            raise Rejected("Not pairing right now")
+        print(f"accepted {what} from {self._name(path)}", flush=True)
+
+    @dbus.service.method(AGENT_IFACE, in_signature="", out_signature="")
+    def Release(self):
+        pass
+
+    @dbus.service.method(AGENT_IFACE, in_signature="os", out_signature="")
+    def AuthorizeService(self, device, uuid):
+        self._allow(device, "service " + str(uuid))
+        # Trusted devices reconnect without asking again.
+        try:
+            props = dbus.Interface(self.bus.get_object(BUS, device), "org.freedesktop.DBus.Properties")
+            props.Set("org.bluez.Device1", "Trusted", dbus.Boolean(True))
+        except dbus.DBusException:
+            pass
+
+    @dbus.service.method(AGENT_IFACE, in_signature="ou", out_signature="")
+    def RequestConfirmation(self, device, passkey):
+        self._allow(device, "confirmation")
+
+    @dbus.service.method(AGENT_IFACE, in_signature="o", out_signature="")
+    def RequestAuthorization(self, device):
+        self._allow(device, "authorization")
+
+    @dbus.service.method(AGENT_IFACE, in_signature="ouq", out_signature="")
+    def DisplayPasskey(self, device, passkey, entered):
+        if entered == 0:
+            notify(f"Pair {self._name(device)}", f"Type {int(passkey):06d} on the device, then Enter")
+
+    @dbus.service.method(AGENT_IFACE, in_signature="os", out_signature="")
+    def DisplayPinCode(self, device, pincode):
+        notify(f"Pair {self._name(device)}", f"Type {pincode} on the device, then Enter")
+
+    # Typing a code shown on the other device needs a prompt we do not have.
+    @dbus.service.method(AGENT_IFACE, in_signature="o", out_signature="s")
+    def RequestPinCode(self, device):
+        raise Rejected("No way to enter a PIN")
+
+    @dbus.service.method(AGENT_IFACE, in_signature="o", out_signature="u")
+    def RequestPasskey(self, device):
+        raise Rejected("No way to enter a passkey")
+
+    @dbus.service.method(AGENT_IFACE, in_signature="", out_signature="")
+    def Cancel(self):
+        pass
+
+
+def register(bus):
+    manager = dbus.Interface(bus.get_object(BUS, "/org/bluez"), "org.bluez.AgentManager1")
+    manager.RegisterAgent(AGENT_PATH, "DisplayYesNo")
+    manager.RequestDefaultAgent(AGENT_PATH)
+    print("agent registered", flush=True)
+
+
+def main():
+    dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+    bus = dbus.SystemBus()
+    Agent(bus)
+
+    # bluetoothd restarts drop the agent; register again when it comes back.
+    def owner_changed(name, old, new):
+        if name == BUS and new:
+            GLib.timeout_add(500, lambda: (try_register(), False)[1])
+
+    def try_register():
+        try:
+            register(bus)
+        except dbus.DBusException as e:
+            print(f"could not register: {e.get_dbus_message()}", file=sys.stderr, flush=True)
+
+    bus.add_signal_receiver(owner_changed, "NameOwnerChanged", "org.freedesktop.DBus",
+                            arg0=BUS)
+    try_register()
+
+    try:
+        GLib.MainLoop().run()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
