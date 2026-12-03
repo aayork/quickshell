@@ -43,6 +43,13 @@ ln -sfn "$DATA/silent.conf" "$THEME/configs/aayork.conf"
 ln -sfn "$DATA/background.jpg" "$THEME/backgrounds/aayork.jpg"
 sed -i 's|^ConfigFile=.*|ConfigFile=configs/aayork.conf|' "$THEME/metadata.desktop"
 
+# Password dots sit nearly touching; the theme has no setting for that, and
+# Qt uses only the first character of the mask, so add letter spacing to the
+# password field. A theme update undoes this; running this script again redoes it.
+grep -q 'aayork-letter-spacing' "$THEME/components/Input.qml" ||
+  sed -i '/font.pixelSize: Math.max(8, Config.passwordInputFontSize/a\        font.letterSpacing: input.isPassword ? font.pixelSize * 0.4 : 0 // aayork-letter-spacing' \
+    "$THEME/components/Input.qml"
+
 # Account picture: the AccountsService one, where SDDM looks for pictures.
 for icon in /var/lib/AccountsService/icons/*; do
   [[ -f $icon ]] && ln -sfn "$icon" "/usr/share/sddm/faces/$(basename "$icon").face.icon"
