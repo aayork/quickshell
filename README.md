@@ -56,7 +56,7 @@ Other options: `--theme NAME`, `--check` (only verify dependencies),
 | `SUPER+L` | lock |
 | `Print` or `ALT+SHIFT+4` | screenshot: drag an area or click a window |
 | `SHIFT+Print` or `ALT+SHIFT+3` | screenshot: whole screen |
-| `CTRL+Print` or `ALT+SHIFT+5` | screenshot: all-in-one bar (every mode, OCR, recording) |
+| `CTRL+Print` or `SUPER+S` | screenshot: all-in-one bar (every mode, OCR, recording) |
 | `F12` | screenshot: area |
 | `ALT+A` | Jot, the notepad (also "Notes" in the launcher) |
 

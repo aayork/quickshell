@@ -199,7 +199,7 @@ hl.bind("F12",             hl.dsp.exec_cmd(screenshot .. " region"))
 -- The same three for keyboards without a Print key.
 hl.bind("ALT + SHIFT + 3", hl.dsp.exec_cmd(screenshot .. " fullscreen"))
 hl.bind("ALT + SHIFT + 4", hl.dsp.exec_cmd(screenshot .. " smart"))
-hl.bind("ALT + SHIFT + 5", hl.dsp.exec_cmd(screenshot .. " allinone"))
+hl.bind(mainMod .. " + S",   hl.dsp.exec_cmd(screenshot .. " allinone"))
 
 hl.bind(mainMod .. " + comma",         shellIpc("notifications", "dismissAll"))
 hl.bind(mainMod .. " + SHIFT + comma", shellIpc("notifications", "clear"))
@@ -253,12 +253,6 @@ end
 
 hl.bind(mainMod .. " + Tab",         hl.dsp.focus({ workspace = "e+1" }))
 hl.bind(mainMod .. " + SHIFT + Tab", hl.dsp.focus({ workspace = "e-1" }))
-
--- Scratchpad
-hl.bind(mainMod .. " + S",             hl.dsp.workspace.toggle_special("scratchpad"))
-hl.bind(mainMod .. " + grave",         hl.dsp.workspace.toggle_special("scratchpad"))
-hl.bind(mainMod .. " + SHIFT + S",     hl.dsp.window.move({ workspace = "special:scratchpad", follow = false }))
-hl.bind(mainMod .. " + SHIFT + grave", hl.dsp.window.move({ workspace = "special:scratchpad", follow = false }))
 
 -- Resize the active window
 hl.bind(mainMod .. " + minus",         hl.dsp.window.resize({ x = -100, y = 0, relative = true }))
