@@ -160,3 +160,18 @@ panel {
 .titlebar-buttonbox-container {
   display: none !important;
 }
+
+/* What shows while a mail tab is still loading. Thunderbird fills it with
+   GTK's dialog grey, which reads as a smaller window inside the real one. */
+#tabpanelcontainer {
+  background-color: var(--layout-background-0) !important;
+}
+
+/* The mail and message pages start out the same grey until their panes draw.
+   Limited to these pages so the messages themselves keep their own colours. */
+@-moz-document url("about:3pane"), url("about:message") {
+  :root,
+  body {
+    background-color: var(--layout-background-0) !important;
+  }
+}
