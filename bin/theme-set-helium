@@ -2,22 +2,41 @@
 
 # Give the Helium browser the current theme. The template engine has already
 # written helium-theme.json, a Chrome theme manifest in the desktop's colours;
-# this installs it as an unpacked theme extension and, the first time, makes
-# Helium load it on every start (helium-browser-flags.conf, read by the
-# /usr/bin/helium-browser wrapper). Chromium only reads a theme when it
-# starts, so an open Helium keeps its colours until it is restarted.
+# this installs it as an unpacked theme extension, alongside the
+# picture-in-picture button extension (helium/pip, coloured by the rendered
+# helium-pip.js), and makes Helium load both on every start
+# (helium-browser-flags.conf, read by the /usr/bin/helium-browser wrapper).
+# Chromium only reads extensions when it starts, so an open Helium keeps its
+# colours until it is restarted.
 
-theme="$HOME/.local/state/aayork-quickshell/current/theme/helium-theme.json"
-ext="$HOME/.local/share/aayork-quickshell/helium-theme"
+SHELL_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+state="$HOME/.local/state/aayork-quickshell/current/theme"
+share="$HOME/.local/share/aayork-quickshell"
+theme_ext="$share/helium-theme"
+pip_ext="$share/helium-pip"
 flags="${XDG_CONFIG_HOME:-$HOME/.config}/helium-browser-flags.conf"
 
-[[ -f $theme ]] && command -v helium-browser >/dev/null || exit 0
+[[ -f $state/helium-theme.json ]] && command -v helium-browser >/dev/null || exit 0
 
-mkdir -p "$ext"
-cp "$theme" "$ext/manifest.json"
+mkdir -p "$theme_ext" "$pip_ext"
+cp "$state/helium-theme.json" "$theme_ext/manifest.json"
 
-grep -qF -- "--load-extension=$ext" "$flags" 2>/dev/null && exit 0
+cp "$SHELL_ROOT/helium/pip/manifest.json" "$SHELL_ROOT/helium/pip/pip.js" "$pip_ext/"
+if [[ -f $state/helium-pip.js ]]; then
+  cp "$state/helium-pip.js" "$pip_ext/theme.js"
+else
+  : >"$pip_ext/theme.js" # pip.js falls back to built-in colours
+fi
+
+# Chromium honours only the last --load-extension, so both share one line.
+want="--load-extension=$theme_ext,$pip_ext"
+grep -qxF -- "$want" "$flags" 2>/dev/null && exit 0
+
+mkdir -p "${flags%/*}"
+tmp=$(mktemp)
+grep -vE -- "^# Desktop theme \(aayork-quickshell|^--load-extension=$theme_ext(,|$)" "$flags" 2>/dev/null >"$tmp"
 {
-  echo "# Desktop theme (aayork-quickshell bin/theme-set-helium)"
-  echo "--load-extension=$ext"
-} >>"$flags"
+  echo "# Desktop theme + PiP button (aayork-quickshell bin/theme-set-helium)"
+  echo "$want"
+} >>"$tmp"
+mv "$tmp" "$flags"
