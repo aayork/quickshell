@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# Give the Bookokrat ebook reader the current theme.
+#
+# The template engine has already written bookokrat.yaml; this puts it into
+# Bookokrat's config as a custom theme, "Desktop", and selects it. Its
+# background is left transparent so the terminal shows through. Bookokrat
+# reads its config when it starts, so an open window keeps its colours.
+
+theme="$HOME/.local/state/aayork-quickshell/current/theme/bookokrat.yaml"
+config="${XDG_CONFIG_HOME:-$HOME/.config}/bookokrat/config.yaml"
+
+[[ -f $theme && -f $config ]] || exit 0
+
+next=$(mktemp) || exit 1
+trap 'rm -f "$next"' EXIT
+
+sed -E '/^  # desktop theme: start/,/^  # desktop theme: end/d
+  s/^theme:.*/theme: "Desktop"/
+  s/^transparent_background:.*/transparent_background: true/' "$config" >"$next"
+grep -q '^custom_themes:' "$next" || printf 'custom_themes:\n' >>"$next"
+sed -i "/^custom_themes:/r $theme" "$next"
+
+cmp -s "$next" "$config" || cat "$next" >"$config"
