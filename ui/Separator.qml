@@ -1,7 +1,8 @@
 import QtQuick
 import qs.theme
 
-// Dashed hairline between menu sections.
-Dashed {
+// Hairline between menu sections.
+Rectangle {
+  implicitHeight: 1
   color: Theme.separator
 }

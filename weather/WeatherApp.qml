@@ -555,13 +555,13 @@ Scope {
               var h = n => root.hours(n, 49)
               if (root.chart === "temp") return [
                 { label: "Temperature", values: h("temperature_2m"), color: Theme.accent, fill: true },
-                { label: "Feels like", values: h("apparent_temperature"), color: root.orange, dashed: true },
-                { label: "Dew point", values: h("dew_point_2m"), color: root.cyan, dashed: true }]
+                { label: "Feels like", values: h("apparent_temperature"), color: root.orange, thin: true },
+                { label: "Dew point", values: h("dew_point_2m"), color: root.cyan, thin: true }]
               if (root.chart === "precip") return [
                 { label: "Amount", values: h("precipitation"), color: root.blue, fill: true }]
               if (root.chart === "wind") return [
                 { label: "Wind " + Lib.speedUnit(root.imperial), values: h("wind_speed_10m"), color: Theme.accent, fill: true },
-                { label: "Gusts", values: h("wind_gusts_10m"), color: root.orange, dashed: true }]
+                { label: "Gusts", values: h("wind_gusts_10m"), color: root.orange, thin: true }]
               if (root.chart === "humidity") return [
                 { label: "Humidity", values: h("relative_humidity_2m"), color: root.cyan, fill: true }]
               if (root.chart === "pressure") return [
@@ -579,7 +579,7 @@ Scope {
             font.pixelSize: Theme.fontSmall
             wrapMode: Text.WordWrap; elide: Text.ElideNone
             text: ({
-              temp: "Solid: air temperature. Dashed orange: what it feels like with wind and humidity. Dashed blue: dew point, which sets how muggy it feels. Bars: chance of rain or snow.",
+              temp: "Thick line: air temperature. Thin orange: what it feels like with wind and humidity. Thin blue: dew point, which sets how muggy it feels. Bars: chance of rain or snow.",
               precip: "Line: how much falls each hour (" + (root.imperial ? "inches" : "mm") + "). Bars: the chance of any falling that hour.",
               wind: "Sustained wind at 10 m above ground, and gusts: the short bursts you actually feel.",
               humidity: "Relative humidity: how close the air is to saturated. High overnight is normal; the dew point says more about comfort.",
@@ -770,7 +770,6 @@ Scope {
                   ctx.strokeStyle = "rgba(255,255,255,0.12)"
                   ctx.lineWidth = 1
                   ctx.beginPath(); ctx.moveTo(0, base + 0.5); ctx.lineTo(w, base + 0.5); ctx.stroke()
-                  ctx.setLineDash([3, 3])
                   ctx.strokeStyle = "rgba(255,255,255,0.3)"
                   ctx.beginPath()
                   for (var i = 0; i <= 60; i++) {
@@ -778,7 +777,6 @@ Scope {
                     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
                   }
                   ctx.stroke()
-                  ctx.setLineDash([])
                   var q = Math.max(0, Math.min(1, progress))
                   if (progress > 0 && progress < 1) {
                     var sx = 20 + q * (w - 40), sy = base - Math.sin(q * Math.PI) * (h - 18)

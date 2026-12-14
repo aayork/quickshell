@@ -10,7 +10,7 @@ Item {
   id: root
 
   property var times: []          // ISO hours, already sliced
-  property var series: []         // [{ label, values, color, fill, dashed }]
+  property var series: []         // [{ label, values, color, fill, thin }]
   property var bars: null         // { label, values, color, max, suffix }
   property string unit: ""
   property int decimals: 0
@@ -131,12 +131,10 @@ Item {
           else ctx.lineTo(root.xAt(k), root.yAt(sv))
         }
         if (!started) continue
-        ctx.lineWidth = ser.dashed ? 1.25 : 2
+        ctx.lineWidth = ser.thin ? 1.25 : 2
         ctx.lineJoin = "round"
         ctx.strokeStyle = root.css(ser.color, 1)
-        if (ser.dashed) ctx.setLineDash([4, 3]); else ctx.setLineDash([])
         ctx.stroke()
-        ctx.setLineDash([])
         if (ser.fill) {
           ctx.lineTo(root.xAt(root.count - 1), root.padTop + root.plotH)
           ctx.lineTo(root.xAt(0), root.padTop + root.plotH)
