@@ -6,4 +6,4 @@
 SHELL_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 PATH="$SHELL_ROOT/bin:$PATH"
 
-pkill -SIGUSR2 btop
+pkill -x -SIGUSR2 btop
