@@ -1,0 +1,209 @@
+#!/usr/bin/python3 -I
+"""Winamp skins for the control center's player (ui/WinampPlayer.qml).
+
+  winamp-skin show [name]    print a skin as JSON; the first one if not found
+  winamp-skin list           print the names of the skins, one per line
+  winamp-skin import FILE    add a .wsz/.zip skin and print the name it got
+
+Skins are folders of sheets in ~/.config/aayork-quickshell/winamp-skins.
+
+show prints:
+files:    sheet name -> {path, w, h}
+viscolor: the 24 colours of the visualiser
+outside:  [x, y, width, height] strips that are not part of the window
+"""
+import io
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import zipfile
+
+from PIL import Image
+
+SHEETS = ["main", "titlebar", "cbuttons", "shufrep", "numbers", "nums_ex", "playpaus",
+          "monoster", "volume", "balance", "posbar", "text"]
+NEEDED = ["main", "titlebar", "cbuttons", "text"]
+TEXTS = ["viscolor.txt", "region.txt"]
+W, H = 275, 116
+SKINS = os.path.expanduser("~/.config/aayork-quickshell/winamp-skins")
+# No real sheet comes near this; an archive claiming more is not a skin.
+LARGEST = 4 * 1024 * 1024
+
+
+def listing(folder):
+    try:
+        return {name.lower(): os.path.join(folder, name) for name in os.listdir(folder)}
+    except OSError:
+        return {}
+
+
+def read(path):
+    try:
+        with open(path, encoding="latin-1") as file:
+            return file.read()
+    except (OSError, TypeError):
+        return ""
+
+
+def fill(mask, points):
+    for y in range(H):
+        middle, crossings = y + 0.5, []
+        for (x1, y1), (x2, y2) in zip(points, points[1:] + points[:1]):
+            if (y1 > middle) != (y2 > middle):
+                crossings.append(x1 + (middle - y1) * (x2 - x1) / (y2 - y1))
+        crossings.sort()
+        for left, right in zip(crossings[::2], crossings[1::2]):
+            for x in range(max(0, round(left)), min(W, round(right))):
+                mask.putpixel((x, y), 1)
+
+
+def outside(region):
+    """The parts of the window its region.txt cuts away, as strips."""
+    section = re.search(r"\[normal\](.*?)(?:\n\s*\[|\Z)", region, re.S | re.I)
+    if not section:
+        return []
+    counts = re.search(r"numpoints\s*=([\d,\s]+)", section[1], re.I)
+    points = re.search(r"pointlist\s*=([\d,\s]+)", section[1], re.I)
+    if not counts or not points:
+        return []
+    values = [int(v) for v in re.findall(r"\d+", points[1])]
+    mask = Image.new("1", (W, H), 0)
+    # A pixel is in when its middle is, as Windows does it: the right and
+    # bottom edges of an outline are not part of it.
+    at = 0
+    for count in (int(v) for v in re.findall(r"\d+", counts[1])):
+        polygon = values[at:at + count * 2]
+        at += count * 2
+        if len(polygon) >= 6 and len(polygon) % 2 == 0:
+            fill(mask, list(zip(polygon[::2], polygon[1::2])))
+    if mask.getbbox() is None:
+        return []
+    # Runs of cut-away pixels per row, joined with the same run above.
+    strips, open_runs = [], {}
+    for y in range(H):
+        runs, x = [], 0
+        while x < W:
+            if mask.getpixel((x, y)):
+                x += 1
+                continue
+            start = x
+            while x < W and not mask.getpixel((x, y)):
+                x += 1
+            runs.append((start, x - start))
+        following = {}
+        for run in runs:
+            strip = open_runs.get(run)
+            if strip:
+                strip[3] += 1
+            else:
+                strip = [run[0], y, run[1], 1]
+                strips.append(strip)
+            following[run] = strip
+        open_runs = following
+    return strips
+
+
+def names():
+    try:
+        return sorted((n for n in os.listdir(SKINS)
+                       if not n.startswith(".") and os.path.isdir(os.path.join(SKINS, n))), key=str.lower)
+    except OSError:
+        return []
+
+
+def show(name):
+    found = {}
+    for candidate in [name] * (name in names()) + names():
+        found = listing(os.path.join(SKINS, candidate))
+        files = {}
+        for sheet in SHEETS:
+            for extension in ("png", "bmp"):
+                path = found.get(f"{sheet}.{extension}")
+                if not path:
+                    continue
+                try:
+                    with Image.open(path) as image:
+                        files[sheet] = {"path": path, "w": image.width, "h": image.height}
+                    break
+                except (OSError, ValueError):
+                    continue
+        if all(s in files for s in NEEDED):
+            break
+    else:
+        sys.exit("no usable skin")
+
+    colours = []
+    for line in read(found.get("viscolor.txt")).splitlines():
+        match = re.match(r"\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)", line)
+        if match:
+            colours.append("#%02x%02x%02x" % tuple(min(255, int(v)) for v in match.groups()))
+    while len(colours) < 24:
+        colours.append("#000000" if len(colours) < 2 else "#29ce10")
+
+    print(json.dumps({"name": candidate, "files": files, "viscolor": colours[:24],
+                      "outside": outside(read(found.get("region.txt")))}))
+
+
+def add(path):
+    """Takes only the sheets and text files it knows, by name, whatever folder
+    of the archive they are in; nothing else from it reaches the disk."""
+    wanted = {f"{s}.{e}" for s in SHEETS for e in ("bmp", "png")} | set(TEXTS)
+    contents = {}
+    try:
+        with zipfile.ZipFile(path) as archive:
+            for entry in archive.infolist():
+                name = re.split(r"[/\\]", entry.filename)[-1].lower()
+                if name not in wanted or name in contents or entry.file_size > LARGEST:
+                    continue
+                data = archive.read(entry)
+                if name not in TEXTS:
+                    try:
+                        with Image.open(io.BytesIO(data), formats=["BMP", "PNG"]) as image:
+                            if max(image.size) > 2000:
+                                continue
+                            image.load()
+                    except (OSError, ValueError, SyntaxError):
+                        continue
+                contents[name] = data
+    except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, ValueError):
+        sys.exit("That file is not a Winamp skin")
+    if not all(f"{s}.bmp" in contents or f"{s}.png" in contents for s in NEEDED):
+        sys.exit("That file is not a classic Winamp skin")
+
+    base = re.sub(r"[^\w .()-]+", " ", os.path.splitext(os.path.basename(path))[0]).strip(" .") or "Skin"
+    name, count = base, 1
+    while os.path.exists(os.path.join(SKINS, name)):
+        # The same skin again: nothing to add.
+        old = listing(os.path.join(SKINS, name))
+        if set(contents) <= set(old) and all(open(old[n], "rb").read() == d for n, d in contents.items()):
+            print(name)
+            return
+        count += 1
+        name = f"{base} {count}"
+    os.makedirs(SKINS, exist_ok=True)
+    work = tempfile.mkdtemp(prefix=".import-", dir=SKINS)
+    try:
+        for file, data in contents.items():
+            with open(os.path.join(work, file), "wb") as out:
+                out.write(data)
+        os.chmod(work, 0o755)
+        os.rename(work, os.path.join(SKINS, name))
+    except OSError as error:
+        shutil.rmtree(work, ignore_errors=True)
+        sys.exit(f"Could not save the skin: {error.strerror}")
+    print(name)
+
+
+command = sys.argv[1] if len(sys.argv) > 1 else "show"
+argument = sys.argv[2] if len(sys.argv) > 2 else ""
+if command == "list":
+    print("\n".join(names()))
+elif command == "import" and argument:
+    add(argument)
+elif command == "show":
+    show(argument)
+else:
+    sys.exit(__doc__)

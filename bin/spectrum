@@ -1,0 +1,50 @@
+#!/usr/bin/python3 -I
+"""Print the spectrum of what is playing, for the Winamp player's bars.
+
+Listens to the default output (never the microphone) and prints a line about
+30 times a second: 19 bar heights then 19 peak heights, 0 to 16.
+"""
+import signal
+import subprocess
+import sys
+
+import numpy as np
+
+RATE, SIZE, HOP, BARS, TOP = 44100, 2048, 1470, 19, 16
+
+parec = subprocess.Popen(
+    ["parec", "-d", "@DEFAULT_MONITOR@", "--format=s16le", f"--rate={RATE}", "--channels=1",
+     "--latency-msec=30", "--client-name=aayork-quickshell spectrum"],
+    stdout=subprocess.PIPE)
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+
+window = np.hanning(SIZE)
+edges = np.geomspace(50, 16000, BARS + 1)
+bins = np.fft.rfftfreq(SIZE, 1 / RATE)
+ranges = []
+for low, high in zip(edges, edges[1:]):
+    first = int(np.searchsorted(bins, low))
+    ranges.append((first, max(first + 1, int(np.searchsorted(bins, high)))))
+# Music gets quieter as it gets higher; lift it so the bars look even.
+tilt = np.linspace(0, 24, BARS)
+
+samples = np.zeros(SIZE)
+bars, peaks, fall = np.zeros(BARS), np.zeros(BARS), np.zeros(BARS)
+try:
+    while True:
+        chunk = parec.stdout.read(HOP * 2)
+        if len(chunk) < HOP * 2:
+            break
+        samples = np.concatenate((samples[HOP:], np.frombuffer(chunk, "<i2") / 32768))
+        power = np.abs(np.fft.rfft(samples * window)) / (SIZE / 4)
+        level = np.array([power[a:b].max() for a, b in ranges])
+        decibels = 20 * np.log10(level + 1e-9) + tilt
+        target = np.clip((decibels + 58) / 50, 0, 1) * TOP
+        bars = np.maximum(target, bars - 1.1)
+        fall = np.where(bars >= peaks, 0, fall + 0.025)
+        peaks = np.maximum(bars, np.maximum(0, peaks - fall))
+        print(*np.rint(bars).astype(int), *np.rint(peaks).astype(int), flush=True)
+except (BrokenPipeError, KeyboardInterrupt):
+    pass
+finally:
+    parec.terminate()

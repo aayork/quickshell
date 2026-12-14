@@ -93,6 +93,7 @@ Scope {
     iconCurrent.running = true
     matchStyleCurrent.running = true
     videoCount.running = true
+    skinList.running = true
     Background.check()
   }
 
@@ -292,6 +293,36 @@ Scope {
     onExited: settle.restart()
   }
 
+  // Winamp skins for the control center's player, via bin/winamp-skin.
+  property var skins: []
+  property string skinError: ""
+  Lines { id: skinList; command: [root.bin + "winamp-skin", "list"]; onResultChanged: root.skins = result }
+  Process {
+    id: skinBrowse
+    command: [root.bin + "pick-file", "--skins", "--title", "Choose a Winamp skin", "--folder", Quickshell.env("HOME") + "/Downloads"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var path = text.trim()
+        if (path === "") return
+        root.skinError = ""
+        skinImport.command = [root.bin + "winamp-skin", "import", path]
+        skinImport.running = true
+      }
+    }
+  }
+  Process {
+    id: skinImport
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var name = text.trim()
+        if (name === "") return
+        Config.media.skin = name
+        skinList.running = true
+      }
+    }
+    stderr: StdioCollector { onStreamFinished: root.skinError = text.trim().split("\n").pop() }
+  }
+
   // Account picture (login screen), via bin/account-picture.
   property int pictureRevision: 0
   Process {
@@ -455,7 +486,7 @@ Scope {
     onTriggered: root.grabReady = root.open
   }
   HyprlandFocusGrab {
-    active: root.open && root.grabReady && !browseProcess.running && !pictureBrowse.running
+    active: root.open && root.grabReady && !browseProcess.running && !pictureBrowse.running && !skinBrowse.running
     windows: [settingsWindow]
     onCleared: root.hide()
   }
@@ -1017,6 +1048,46 @@ Scope {
                   checked: Config.media.exclusive
                   onToggled: Config.media.exclusive = !Config.media.exclusive
                 }
+              }
+
+              Setting {
+                glyph: 0xF0387
+                label: "Winamp player"
+                note: "Now Playing in the control center wears a Winamp skin"
+                Toggle {
+                  checked: Config.media.winamp
+                  onToggled: Config.media.winamp = !Config.media.winamp
+                }
+              }
+
+              Setting {
+                visible: Config.media.winamp
+                glyph: 0xF03D8
+                label: "Skin"
+                note: root.skinError !== "" ? root.skinError : "Classic Winamp skins (.wsz)"
+                Select {
+                  Layout.preferredWidth: 200
+                  Layout.maximumWidth: 200
+                  floating: true
+                  visible: root.skins.length > 0
+                  options: root.skins.map(name => ({ label: name.replace(/_/g, " "), value: name }))
+                  current: Config.media.skin
+                  onPicked: function(value) { root.skinError = ""; Config.media.skin = value }
+                }
+                TextButton {
+                  text: skinBrowse.running ? "Choosing…" : "Import…"
+                  icon: Icons.glyph(0xF024B)
+                  enabled: !skinBrowse.running && !skinImport.running
+                  onClicked: skinBrowse.running = true
+                }
+              }
+
+              // The chosen skin, to look at only.
+              WinampPlayer {
+                visible: Config.media.winamp && ready
+                enabled: false
+                behind: Qt.tint(Theme.background, Theme.alpha(Theme.foreground, 0.035))
+                Layout.alignment: Qt.AlignHCenter
               }
 
               }

@@ -189,7 +189,7 @@ BarButton {
   Popup {
     id: popup
     anchorItem: root
-    contentWidth: 340
+    contentWidth: winamp.visible ? winamp.implicitWidth : 340
     contentHeight: column.implicitHeight
 
     onOpenChanged: {
@@ -276,7 +276,16 @@ BarButton {
         }
       }
 
+      WinampPlayer {
+        id: winamp
+        visible: Config.media.winamp && ready
+        active: popup.open && Config.media.winamp
+        onCloseRequested: popup.close()
+      }
+
+      // The plain card: with the Winamp player off, or no skin to draw.
       RowLayout {
+        visible: !winamp.visible
         Layout.fillWidth: true
         spacing: 10
 
@@ -344,7 +353,7 @@ BarButton {
       }
 
       Rectangle {
-        visible: Media.hasProgress
+        visible: Media.hasProgress && !winamp.visible
         Layout.fillWidth: true
         implicitHeight: 3
         color: Theme.track

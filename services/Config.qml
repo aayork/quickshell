@@ -92,6 +92,12 @@ Singleton {
       property JsonObject media: JsonObject {
         // A player that starts playing pauses the others.
         property bool exclusive: false
+        // Now Playing as a Winamp window, in one of the skins in
+        // ~/.config/aayork-quickshell/winamp-skins (bin/winamp-skin).
+        property bool winamp: true
+        property string skin: "Futurama"
+        // Its clock counts down the time left instead of up.
+        property bool winampRemaining: true
       }
 
       // Jot, the scratchpad under the bar's note button.
