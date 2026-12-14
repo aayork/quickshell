@@ -346,9 +346,9 @@ hl.window_rule({
     name  = "shell-settings",
     match = { class = "^org\\.quickshell$", title = "^Settings$" },
     float      = true,
-    center     = true,
+    -- Centred across, its top level with the launcher's (20% down).
+    move       = "((monitor_w-window_w)/2) (monitor_h*0.2)",
     size       = "760 620",
-    dim_around = true,
     pin        = true,
 })
 
@@ -361,8 +361,6 @@ hl.window_rule({
     size   = "700 540",
 })
 
--- The launcher's card is translucent; blur what shows through it.
-hl.layer_rule({ name = "shell-launcher-blur", match = { namespace = "^aayork-launcher$" }, blur = true, blur_popups = true, ignore_alpha = 0.3 })
 -- Jot's note fades in by itself, so no compositor animation on top.
 hl.layer_rule({ name = "shell-jot", match = { namespace = "^aayork-jot$" }, no_anim = true })
 

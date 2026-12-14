@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
@@ -773,27 +772,16 @@ Scope {
     function close(): void { root.hide() }
   }
 
-  // A key, drawn like one.
+  // A key: a flat outlined box.
   component Keycap: Rectangle {
     property alias text: capLabel.text
 
     implicitWidth: Math.max(20, capLabel.implicitWidth + 10)
     implicitHeight: 20
-    radius: 5
+    radius: Theme.controlRadius
     color: Theme.alpha(Theme.foreground, 0.06)
     border.width: 1
     border.color: Theme.alpha(Theme.foreground, 0.22)
-
-    // The darker lower edge that makes it read as a raised key.
-    Rectangle {
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.bottom: parent.bottom
-      anchors.leftMargin: 4
-      anchors.rightMargin: 4
-      height: 1
-      color: Theme.alpha(Theme.foreground, 0.28)
-    }
 
     Label {
       id: capLabel
@@ -811,7 +799,7 @@ Scope {
     visible: chipLabel.text !== ""
     implicitWidth: chipLabel.implicitWidth + 16
     implicitHeight: 18
-    radius: height / 2
+    radius: Theme.controlRadius
     color: accented ? Theme.alpha(Theme.accent, 0.16) : Theme.alpha(Theme.foreground, 0.07)
 
     Label {
@@ -841,30 +829,11 @@ Scope {
 
     onVisibleChanged: if (visible) {
       input.forceActiveFocus()
-      appear.restart()
     }
 
     MouseArea {
       anchors.fill: parent
       onClicked: root.hide()
-    }
-
-    // A soft shadow under the card, so it floats.
-    RectangularShadow {
-      anchors.fill: card
-      radius: card.radius
-      offset.y: 14
-      blur: 48
-      spread: -4
-      color: Theme.alpha("#000000", 0.5)
-      opacity: card.opacity
-    }
-
-    // Opens with a quick fade and settle, like Raycast.
-    ParallelAnimation {
-      id: appear
-      NumberAnimation { target: card; property: "opacity"; from: 0; to: 1; duration: 120; easing.type: Easing.OutCubic }
-      NumberAnimation { target: card; property: "scale"; from: 0.975; to: 1; duration: 160; easing.type: Easing.OutCubic }
     }
 
     Rectangle {
@@ -876,23 +845,21 @@ Scope {
       height: Math.ceil(column.implicitHeight * window.pixelScale) / window.pixelScale
       x: snap((parent.width - width) / 2)
       y: snap(parent.height * 0.2)
-      // Translucent: Hyprland blurs what is behind it (a layer rule for
-      // aayork-launcher in hyprland.lua).
-      // Opaque enough that a bright page behind does not show through.
-      color: Theme.alpha(Theme.background, 0.9)
+      // Solid and flat, with the same border as the bar's popups.
+      color: Theme.background
       radius: root.corner
       clip: true
 
       MouseArea { anchors.fill: parent }
 
-      // The border is drawn over the contents, so the list and its fade
-      // cannot paint across it.
+      // The border is drawn over the contents, so the list cannot paint
+      // across it.
       Rectangle {
         anchors.fill: parent
         z: 100
         color: "transparent"
-        border.width: 1
-        border.color: Theme.alpha(Theme.foreground, 0.14)
+        border.width: Theme.borderWidth
+        border.color: Theme.accent
         radius: card.radius
       }
 
@@ -1084,31 +1051,17 @@ Scope {
           Layout.preferredWidth: root.split ? 290 : -1
           Layout.alignment: Qt.AlignTop
           Layout.topMargin: 4
-          Layout.bottomMargin: 4
+          // Runs right down to the footer's line, so a row cut off by
+          // scrolling meets it; the padding comes after the last row.
+          footer: Item { width: 1; height: 4 }
           // About twelve rows before it scrolls.
           // A split view keeps its full height so the preview has room.
-          implicitHeight: root.split ? 12 * root.rowHeight + 22 : Math.min(contentHeight, 12 * root.rowHeight + 22)
+          implicitHeight: root.split ? 12 * root.rowHeight + 26 : Math.min(contentHeight, 12 * root.rowHeight + 26)
           clip: true
           boundsBehavior: Flickable.StopAtBounds
           model: root.rows
           currentIndex: root.cursor
           highlightMoveDuration: 0
-          // A soft fade over the last row when there is more below, instead
-          // of a hard cut.
-          Rectangle {
-            parent: list
-            z: 2
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: 28
-            visible: !list.atYEnd
-            gradient: Gradient {
-              GradientStop { position: 0; color: Theme.alpha(Theme.background, 0) }
-              GradientStop { position: 1; color: Theme.alpha(Theme.background, 0.85) }
-            }
-          }
-
           // A new answer starts back at the top.
           onModelChanged: positionViewAtBeginning()
           onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
@@ -1392,14 +1345,14 @@ Scope {
           visible: root.currentActions.length > 0 || root.scoped !== null
           Layout.fillWidth: true
           implicitHeight: 40
-          color: Theme.alpha(Theme.foreground, 0.035)
+          color: "transparent"
 
           Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             height: 1
-            color: Theme.alpha(Theme.foreground, 0.1)
+            color: Theme.separator
           }
 
           RowLayout {
@@ -1473,16 +1426,6 @@ Scope {
 
     // Ctrl+K: everything else the current row can do.
     // A popover just above the footer's right end, the way Raycast's opens.
-    RectangularShadow {
-      anchors.fill: actionPanel
-      visible: actionPanel.visible
-      radius: actionPanel.radius
-      offset.y: 10
-      blur: 36
-      spread: -4
-      color: Theme.alpha("#000000", 0.5)
-    }
-
     Rectangle {
       id: actionPanel
       visible: root.actionsOpen && root.currentActions.length > 0
@@ -1492,9 +1435,9 @@ Scope {
       anchors.rightMargin: 10
       anchors.bottom: card.bottom
       anchors.bottomMargin: 46
-      color: Theme.alpha(Theme.background, 0.86)
-      border.width: 1
-      border.color: Theme.alpha(Theme.foreground, 0.16)
+      color: Theme.background
+      border.width: Theme.borderWidth
+      border.color: Theme.accent
       radius: root.corner
 
       MouseArea { anchors.fill: parent }
