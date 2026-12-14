@@ -1,0 +1,335 @@
+#!/usr/bin/python3 -I
+"""Run LibreOffice with the desktop theme.
+
+  libreoffice-themed --writer file.docx
+
+Before it starts this installs three things from the current theme:
+
+- a GTK 3 theme, "aayork-libreoffice" (current/theme/libreoffice.css over
+  stock Adwaita). GTK_THEME hands it to LibreOffice alone.
+- LibreOffice's own colours for what it draws itself (around the page, guides,
+  field shading), written to its registrymodifications.xcu as the colour
+  scheme "Desktop". The page stays white so documents look as they print.
+- An icon set in the theme's text colour, at the small toolbar size:
+  Microsoft's Fluent icons (assets/fluent) for the commands they cover, over
+  LibreOffice's own Sifr for the rest. All vector, so sharp at any scale.
+
+LibreOffice rewrites that file when it closes, so its colours are left alone
+while a window is open, and a theme change shows the next time it starts.
+"""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+HOME = Path.home()
+THEME = HOME / ".local/state/aayork-quickshell/current/theme"
+GTK_NAME = "aayork-libreoffice"
+DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+PROFILE = CONFIG / "libreoffice/4"
+XCU = PROFILE / "user/registrymodifications.xcu"
+ICONS = DATA / "aayork-quickshell/libreoffice-icons"
+ICONS_FROM = Path("/usr/lib/libreoffice/share/config/images_sifr_dark_svg.zip")
+FLUENT = Path(__file__).resolve().parent.parent / "assets/fluent/libreoffice-icons.json"
+ICONS_NAME = "desktop_svg"  # the _svg ending is what makes it read vectors
+
+EMPTY_XCU = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<oor:items xmlns:oor="http://openoffice.org/2001/registry" '
+    'xmlns:xs="http://www.w3.org/2001/XMLSchema" '
+    'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n</oor:items>\n'
+)
+
+
+def write(path, text):
+    """Replace the file in one step, so a crash can't leave half of it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".themed")
+    temp.write_text(text, encoding="utf-8")
+    temp.replace(path)
+
+
+def theme_colours():
+    """The theme's colours by name, with theme-color filling in missing ones."""
+    tool = Path(__file__).resolve().parent / "theme-color"
+    out = subprocess.run(
+        [tool, "--file", THEME / "colors.toml", "--all"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    return dict(line.split("\t", 1) for line in out.splitlines() if "\t" in line)
+
+
+def mix(a, b, amount):
+    a, b = (bytes.fromhex(c.lstrip("#")[:6]) for c in (a, b))
+    return "#" + "".join(f"{round(x + (y - x) * amount):02x}" for x, y in zip(a, b))
+
+
+def install_gtk_theme(dark):
+    base = "gtk-contained-dark.css" if dark else "gtk-contained.css"
+    css = (
+        f'@import url("resource:///org/gtk/libgtk/theme/Adwaita/{base}");\n'
+        + (THEME / "libreoffice.css").read_text(encoding="utf-8")
+    )
+    folder = DATA / "themes" / GTK_NAME / "gtk-3.0"
+    write(folder / "gtk.css", css)
+    write(folder / "gtk-dark.css", css)
+
+
+# The sidebar's tabs are always drawn at 24px, whatever size is set in Options.
+SIDEBAR = """
+cmd/lc_adddirect cmd/lc_basicshapes.pentagon cmd/lc_designerdialog
+cmd/lc_inspectordeck cmd/lc_recsearch cmd/lc_showallnotes cmd/lc_trackchangesbar
+cmd/lc_customanimation cmd/lc_insertmath cmd/lc_dbviewfunctions cmd/lc_gallery
+cmd/lc_navigator cmd/lc_configuredialog cmd/lc_slidemasterpage
+cmd/lc_slidechangewindow cmd/lc_showannotations cmd/lc_basicshapes sfx2/res/symphony/sidebar-a11y-large
+""".split()
+
+
+def sidebar_icon(src, name):
+    """The 16px drawing of a sidebar icon, centred on the 24px it is given."""
+    small = name.replace("/lc_", "/sc_")
+    if small != name and small in src.namelist():
+        data, box = src.read(small), b"-4 -4 24 24"
+    else:
+        data, box = src.read(name), b"-6 -6 36 36"
+    head, body = data.split(b">", 1)
+    head = re.sub(rb'\s(?:width|height|viewBox)="[^"]*"', b"", head)
+    return head + b' width="24" height="24" viewBox="' + box + b'">' + body
+
+
+def fluent_icons(ink, accent):
+    """The Fluent drawings, as {file in LibreOffice's icon zip: SVG}."""
+    def svg(icon, canvas=0, extra=""):
+        size = icon["size"]
+        # On a bigger canvas the drawing keeps its 16px, in the middle.
+        span = size * canvas / 16 if canvas else size
+        edge = (size - span) / 2
+        side = canvas or 16
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{side}" height="{side}" '
+            f'viewBox="{edge:g} {edge:g} {span:g} {span:g}">'
+            + icon["body"].replace("currentColor", ink) + extra + "</svg>"
+        ).encode()
+
+    icons = json.loads(FLUENT.read_text(encoding="utf-8"))
+    files = {}
+    for command, icon in icons.items():
+        if command == "a11y":
+            files["sfx2/res/symphony/sidebar-a11y-large.svg"] = svg(icon, 24)
+            continue
+        if "/" in command:  # one exact file, drawn at that file's own size
+            w, h = icon["canvas"]
+            body = icon["body"].replace("currentColor", ink).replace('"accent"', f'"{accent}"')
+            files[command + ".svg"] = (
+                f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:g}" height="{h:g}" '
+                f'viewBox="0 0 {w:g} {h:g}">{body}</svg>'
+            ).encode()
+            continue
+        files[f"cmd/sc_{command}.svg"] = files[f"cmd/32/{command}.svg"] = svg(icon)
+        large = f"cmd/lc_{command}"
+        files[large + ".svg"] = svg(icon, 24 if large in SIDEBAR else 0)
+    # Save, while there is something to save.
+    dot = f'<circle cx="13" cy="3" r="3" fill="{accent}"/>'
+    for size in ("small", "large", "extralarge"):
+        files[f"res/savemodified_{size}.svg"] = svg(icons["save"], extra=dot)
+    return files
+
+
+def install_icons(c):
+    """Sifr in the theme's colours. Its greys run from #242424 (cut-outs) to
+    #efefef (ink); they are laid on the same run from background to text."""
+    paper, ink, accent = c["background"], c["foreground"], c["accent"]
+    made_of = f"4 {paper} {ink} {accent} {ICONS_FROM.stat().st_mtime_ns} {FLUENT.read_text()}"
+    stamp = hashlib.sha256(made_of.encode()).hexdigest().encode()
+    target = ICONS / f"images_{ICONS_NAME}.zip"
+    try:
+        with zipfile.ZipFile(target) as old:
+            if old.comment == stamp:
+                return
+    except (OSError, zipfile.BadZipFile):
+        pass
+
+    def recolour(match):
+        value = match[1].decode()
+        if len(value) == 3:
+            value = "".join(x * 2 for x in value)
+        r, g, b = bytes.fromhex(value)
+        if max(r, g, b) - min(r, g, b) <= 16:
+            amount = ((r + g + b) / 3 - 0x24) / (0xEF - 0x24)
+            return mix(paper, ink, min(1, max(0, amount))).encode()
+        if b > r + 60 and b >= g:  # the stock blue highlights
+            return accent.encode()
+        return match[0]
+
+    ICONS.mkdir(parents=True, exist_ok=True)
+    temp = target.with_name("new.tmp")
+    with zipfile.ZipFile(ICONS_FROM) as src, zipfile.ZipFile(temp, "w") as dst:
+        fluent = fluent_icons(ink, accent)
+        for name, data in fluent.items():
+            dst.writestr(name, data)
+        for name in src.namelist():
+            if name in fluent:
+                continue
+            if name == "links.txt":
+                # "this-file that-file" aliases, which win over files.
+                lines = src.read(name).decode().splitlines()
+                kept = [x for x in lines if x.split(" ")[0] not in fluent]
+                dst.writestr(name, "\n".join(kept) + "\n")
+                continue
+            sidebar = name.removesuffix(".svg") in SIDEBAR
+            data = sidebar_icon(src, name) if sidebar else src.read(name)
+            if name.endswith(".svg"):
+                data = re.sub(rb"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", recolour, data)
+            dst.writestr(name, data)
+        dst.comment = stamp
+    temp.replace(target)
+    # LibreOffice keeps the drawings it has already turned into pixels.
+    shutil.rmtree(PROFILE / "cache" / ICONS_NAME, ignore_errors=True)
+
+
+def set_colours(c, dark):
+    # Marks drawn on the white page have to read on white in any theme, so
+    # they lean on black rather than on the theme's background.
+    on_paper = mix(c["accent"], "#000000", 0.25 if dark else 0)
+    faint = mix("#ffffff", on_paper, 0.45)
+    shade = mix("#ffffff", c["accent"], 0.25)
+    colours = {
+        "DocColor": "#ffffff",
+        "FontColor": "#000000",
+        "AppBackground": c["background"],
+        "DocBoundaries": faint,
+        "TableBoundaries": faint,
+        "Shadow": c["darker_background"],
+        "WriterFieldShadings": shade,
+        "WriterIdxShadings": shade,
+        "WriterSectionBoundaries": faint,
+        "WriterHeaderFooterMark": on_paper,
+        "WriterPageBreaks": on_paper,
+        "WriterNonPrintChars": on_paper,
+        "WriterDirectCursor": on_paper,
+        "DrawGrid": faint,
+    }
+
+    text = XCU.read_text(encoding="utf-8") if XCU.exists() else EMPTY_XCU
+    if "</oor:items>" not in text:
+        return  # not a file we understand; leave it alone
+
+    items = []
+
+    def prop(path, name, value):
+        items.append(
+            f'<item oor:path="{path}"><prop oor:name="{name}" oor:op="fuse">'
+            f"<value>{value}</value></prop></item>"
+        )
+
+    def drop(path, name):
+        nonlocal text
+        text = re.sub(
+            rf'<item oor:path="{re.escape(path)}"><prop oor:name="{name}"'
+            r"(?:(?!</item>).)*</item>\n?",
+            "",
+            text,
+            flags=re.S,
+        )
+
+    ui = "/org.openoffice.Office.UI/ColorScheme"
+    common = "/org.openoffice.Office.Common"
+
+    # Our scheme, whole: drop what is there in either form it may be saved in.
+    text = re.sub(
+        rf'<item oor:path="{ui}/ColorSchemes(?:/[^"]*Desktop\'\]|/Desktop)[^"]*">'
+        r"(?:(?!</item>).)*</item>\n?",
+        "",
+        text,
+        flags=re.S,
+    )
+    text = re.sub(
+        rf'<item oor:path="{ui}/ColorSchemes"><node oor:name="Desktop"'
+        r"(?:(?!</item>).)*</item>\n?",
+        "",
+        text,
+        flags=re.S,
+    )
+    nodes = "".join(
+        f'<node oor:name="{name}"><prop oor:name="Color" oor:op="fuse">'
+        f"<value>{int(value.lstrip('#')[:6], 16)}</value></prop></node>"
+        for name, value in colours.items()
+    )
+    items.append(
+        f'<item oor:path="{ui}/ColorSchemes">'
+        f'<node oor:name="Desktop" oor:op="replace">{nodes}</node></item>'
+    )
+
+    for path, name, value in (
+        (ui, "CurrentColorScheme", "Desktop"),
+        (f"{common}/Appearance", "ApplicationAppearance", 2 if dark else 1),
+        (f"{common}/Appearance", "UseOnlyWhiteDocBackground", "true"),
+    ):
+        drop(path, name)
+        prop(path, name, value)
+
+    def saved(path, name):
+        found = re.search(
+            rf'<item oor:path="{re.escape(path)}"><prop oor:name="{name}"[^>]*>'
+            r"<value>([^<]*)</value>",
+            text,
+        )
+        return found[1] if found else None
+
+    # Where our icon set is, for LibreOffice to offer it beside its own.
+    iconset = "/org.openoffice.Office.Paths/Paths/org.openoffice.Office.Paths:NamedPath['Iconset']"
+    drop(iconset, "UserPaths")
+    prop(iconset, "UserPaths", f"<it>{ICONS.as_uri()}</it>")
+
+    # Use it, at the small sizes, unless something else was picked in Options.
+    if saved(f"{common}/Misc", "SymbolStyle") in (
+        None, "", "auto", "sifr", "sifr_dark", ICONS_NAME,
+    ):
+        drop(f"{common}/Misc", "SymbolStyle")
+        prop(f"{common}/Misc", "SymbolStyle", ICONS_NAME)
+    if saved(f"{common}/Misc", "SymbolSet") is None:
+        prop(f"{common}/Misc", "SymbolSet", 0)
+
+    write(XCU, text.replace("</oor:items>", "\n".join(items) + "\n</oor:items>"))
+
+
+def running():
+    """Whether LibreOffice is open. A dead process nobody has reaped yet still
+    has its name in /proc, so those (state Z or X) don't count."""
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            if stat.stat().st_uid != os.getuid():
+                continue
+            name, rest = stat.read_text().split("(", 1)[1].rsplit(")", 1)
+        except OSError:
+            continue  # it went away while we looked
+        if name == "soffice.bin" and rest.split()[0] not in "ZX":
+            return True
+    return False
+
+
+def main():
+    try:
+        colours = theme_colours()
+        dark = colours.get("mode", "dark") != "light"
+        # Always: GTK_THEME naming a theme that isn't there means light Adwaita.
+        install_gtk_theme(dark)
+        if not running():
+            install_icons(colours)
+            set_colours(colours, dark)
+        os.environ["GTK_THEME"] = GTK_NAME
+    except Exception as error:  # a broken theme must not stop a document opening
+        print(f"libreoffice-themed: not themed: {error}", file=sys.stderr)
+
+    os.environ["SAL_USE_VCLPLUGIN"] = "gtk3"
+    os.execv("/usr/bin/libreoffice", ["libreoffice", *sys.argv[1:]])
+
+
+main()

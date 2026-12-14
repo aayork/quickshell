@@ -1,0 +1,8 @@
+Fluent UI System Icons by Microsoft (MIT, see LICENSE), from
+@iconify-json/fluent 1.2.63, regular weight.
+
+libreoffice-icons.json: LibreOffice command -> the drawing to use for it, for
+bin/libreoffice-themed. "size" is the side of the square it is drawn on and
+"body" the SVG inside it. "color bar" ones sit in the top three quarters,
+because LibreOffice paints the current colour along the bottom.
+Names with a slash are exact files in its icon zip, with their own canvas.
