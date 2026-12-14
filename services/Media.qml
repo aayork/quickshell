@@ -97,7 +97,7 @@ Singleton {
     : player.lengthSupported && player.length > 0 ? player.length
     : twin !== null && twin.lengthSupported ? twin.length : 0
   readonly property bool hasProgress: player !== null && player.positionSupported && length > 0
-  readonly property real progress: hasProgress ? Math.max(0, Math.min(1, player.position / length)) : 0
+  readonly property real progress: hasProgress ? Math.max(0, Math.min(1, position / length)) : 0
 
   Instantiator {
     model: Mpris.players
@@ -159,8 +159,38 @@ Singleton {
     function current(): string { return root.player ? root.name(root.player) : "" }
   }
 
+  // Seconds into the track, as the player itself last reported it.
+  // Quickshell's own player.position is an estimate that can run on past the
+  // end when a player (Strawberry) moves to the next track.
+  property real position: 0
+  onPlayerChanged: { position = 0; refreshPosition() }
+  onTitleChanged: { position = 0; refreshPosition() }
+
   // MPRIS does not push position updates; whoever shows progress calls this.
   function refreshPosition() {
-    if (hasProgress) player.positionChanged()
+    if (!player || askPosition.running) return
+    askPosition.asked = player.dbusName
+    askPosition.running = true
+  }
+
+  function seek(seconds) {
+    if (!player || !player.canSeek) return
+    player.position = seconds
+    position = seconds
+  }
+
+  Process {
+    id: askPosition
+    property string asked: ""
+    command: ["busctl", "--user", "--timeout=2", "get-property",
+      asked.startsWith("org.mpris.") ? asked : "org.mpris.MediaPlayer2." + asked,
+      "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "Position"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var match = /^x (-?\d+)/.exec(text)
+        if (match && root.player && root.player.dbusName === askPosition.asked)
+          root.position = Math.max(0, Number(match[1]) / 1000000)
+      }
+    }
   }
 }
