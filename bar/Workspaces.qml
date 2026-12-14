@@ -5,8 +5,8 @@ import qs.theme
 
 // Every workspace is its number on a small square tile (no border, a
 // barely-there rounding). Empty ones are a faint tile with a dim number, ones holding
-// windows a stronger tile with a dot per window under it (up to three), and the
-// focused one the strongest. While a special workspace is open, the
+// windows a stronger tile with a line along its bottom edge, cut by a gap for
+// each extra window (up to three segments), and the focused one the strongest. While a special workspace is open, the
 // workspace underneath fades back.
 // Clicking any number closes it.
 Row {
@@ -108,9 +108,10 @@ Row {
           // whose middle is 0.38em above the baseline in Noto CJK: centre that.
           // (TextMetrics' tight box is wrong for 一, it runs down to the baseline.)
           // 13px glyphs in the 16px tile land on x = 1.5, which Qt rounds
-          // down, leaving them half a pixel left of centre.
+          // down, leaving them half a pixel left of centre. They also sit 1px
+          // high, to clear the window line.
           anchors.horizontalCenterOffset: Config.bar.kanji ? 0.5 : 0
-          anchors.verticalCenterOffset: Config.bar.kanji ? height / 2 - (baselineOffset - 0.38 * font.pixelSize) : 0
+          anchors.verticalCenterOffset: Config.bar.kanji ? height / 2 - (baselineOffset - 0.38 * font.pixelSize) - 1 : 0
           // 一 二 三 are bare strokes, so the kanji are drawn larger than the
           // digits, and in one CJK face so every numeral has the same weight.
           text: Config.bar.kanji ? root.kanji[slot.modelData - 1] : slot.modelData
@@ -122,32 +123,48 @@ Row {
           Behavior on opacity { NumberAnimation { duration: 160 } }
         }
 
+        // The tile's bottom edge: one segment per window, up to three. With
+        // 2px gaps the 16px tile splits evenly into 16, 7 + 7 or 4 + 4 + 4.
+        Row {
+          id: line
+          readonly property int segments: Math.min(slot.windows, 3)
+          anchors.left: parent.left
+          anchors.bottom: parent.bottom
+          spacing: 2
+
+          Repeater {
+            model: line.segments
+            // A window onto a copy of the tile's own shape, so the outer ends
+            // have exactly its corners. (A rectangle this thin cannot: Qt caps
+            // the radius at half the height.)
+            Item {
+              id: segment
+              required property int index
+              width: (root.box - line.spacing * (line.segments - 1)) / line.segments
+              // Two device pixels at the desktop's 1.6 scale.
+              height: 1.25
+              clip: true
+              opacity: slot.focused ? 1 : 0.6
+              Behavior on opacity { NumberAnimation { duration: 160 } }
+
+              Rectangle {
+                x: -segment.index * (segment.width + line.spacing)
+                y: segment.height - height
+                width: root.box
+                height: root.box
+                radius: frame.radius
+                color: root.foreground
+              }
+            }
+          }
+        }
+
         SequentialAnimation {
           running: slot.urgent
           loops: Animation.Infinite
           NumberAnimation { target: frame; property: "pulse"; to: 0.3; duration: 500; easing.type: Easing.InOutSine }
           NumberAnimation { target: frame; property: "pulse"; to: 1; duration: 500; easing.type: Easing.InOutSine }
           onRunningChanged: if (!running) frame.pulse = 1
-        }
-      }
-
-      // One dot per window under the tile, up to three.
-      Row {
-        anchors.top: frame.bottom
-        anchors.topMargin: 1.5
-        anchors.horizontalCenter: frame.horizontalCenter
-        spacing: 2
-        opacity: frame.opacity
-
-        Repeater {
-          model: Math.min(slot.windows, 3)
-          Rectangle {
-            width: 2
-            height: 2
-            radius: 1
-            color: root.foreground
-            opacity: 0.9
-          }
         }
       }
 
