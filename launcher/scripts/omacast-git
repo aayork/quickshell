@@ -31,8 +31,8 @@ needle="${query,,}"
 
 command -v git >/dev/null 2>&1 || exit 0
 
-# Which repo. Naming one is how you say so: `git:omarchy` is the repo called
-# omarchy, wherever it is. Naming nothing means the one you are in.
+# Which repo. Naming one is how you say so: `git:quickshell` is the repo called
+# quickshell, wherever it is. Naming nothing means the one you are in.
 #
 # There was a "Pin for git:" action that wrote the answer to a state file. It
 # was hidden, it had to be found, and it solved in two steps and a file what

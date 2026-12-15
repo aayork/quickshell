@@ -3,8 +3,8 @@
 # repo, with enough about each to pick one.
 #
 #   branch:              the repo you are in
-#   branch:omarchy       the repo called omarchy, wherever it is
-#   branch:omarchy fix   only its branches whose name or subject says fix
+#   branch:quickshell    the repo called quickshell, wherever it is
+#   branch:quickshell fix  only its branches whose name or subject says fix
 #
 # A list of branch names is not worth building. The question is never "what are
 # they called", it is "which one was I on, which one has work I have not pushed,

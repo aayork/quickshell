@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+# Reads Hyprland's Lua config and prints one line per bind for
+# omacast-shortcuts: "System<TAB>MODS<TAB>KEY<TAB>what it does".
+#
+# Hyprland reports every Lua bind as an opaque Lua callback with no
+# description, so `hyprctl binds` can say which keys are bound but not what
+# they do. The config can: each `hl.bind(<combo>, <action>)` names its action
+# (a shellIpc call, a dispatcher, a command), and that is turned into words
+# here. A bind whose action is an inline function takes the comment written
+# above it. Workspace loops (`for i = 1, 10 do ... .. key`) are expanded.
+#
+#   omacast-shortcuts-lua [path/to/hyprland.lua]
+
+import os
+import re
+import sys
+
+path = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/.config/hypr/hyprland.lua")
+try:
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().split("\n")
+except OSError:
+    sys.exit(1)
+
+# `local name = "value"` string constants, so `mainMod .. " + Q"` and
+# exec_cmd(terminal) can be read.
+consts = {}
+for line in lines:
+    m = re.match(r'\s*local\s+(\w+)\s*=\s*"([^"]*)"\s*(--.*)?$', line)
+    if m:
+        consts[m.group(1)] = m.group(2)
+
+NAMES = {
+    "terminal": "Terminal", "browser": "Browser", "fileManager": "File manager",
+}
+
+SHELL = {
+    ("launcher", "toggle"): "Launcher",
+    ("settings", "toggle"): "Settings",
+    ("session", "toggle"): "Session menu",
+    ("lock", "lock"): "Lock the screen",
+    ("notifications", "dismissAll"): "Dismiss notifications",
+    ("notifications", "clear"): "Clear notification history",
+    ("notifications", "toggleDnd"): "Do not disturb",
+    ("media", "toggle"): "Play or pause",
+    ("media", "next"): "Next track",
+    ("media", "previous"): "Previous track",
+}
+
+
+def concat(expr, env):
+    """A Lua string expression made of literals, constants and loop vars."""
+    out = []
+    for part in re.split(r"\s*\.\.\s*", expr.strip()):
+        part = part.strip()
+        if len(part) >= 2 and part[0] == part[-1] and part[0] in "\"'":
+            out.append(part[1:-1])
+        elif part in env:
+            out.append(str(env[part]))
+        elif part in consts:
+            out.append(consts[part])
+        else:
+            return None
+    return "".join(out)
+
+
+def split_args(s):
+    """Top-level comma split of a call's argument list."""
+    depth, cur, out, quote = 0, "", [], None
+    for ch in s:
+        if quote:
+            cur += ch
+            if ch == quote:
+                quote = None
+            continue
+        if ch in "\"'":
+            quote = ch
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        out.append(cur.strip())
+    return out
+
+
+def strs(s):
+    return re.findall(r'"([^"]*)"|\'([^\']*)\'', s)
+
+
+def describe(action, env):
+    a = action.strip()
+    lit = [x or y for x, y in strs(a)]
+
+    m = re.match(r"shellIpc\((.*)\)$", a)
+    if m:
+        args = [x.strip("'\" ") for x in split_args(m.group(1))]
+        key = tuple(args[:2])
+        if key == ("launcher", "open") and len(args) > 2:
+            word = args[2].strip("'\" ").rstrip(": ")
+            return "Emoji picker" if word == "emoji" else f"Launcher: {word}"
+        if key == ("bar", "toggle") and len(args) > 2:
+            return args[2].replace("-", " ").capitalize()
+        return SHELL.get(key, " ".join(args))
+
+    m = re.match(r"mediaKey\(\s*\"(\w+)\"", a)
+    if m:
+        return SHELL.get(("media", m.group(1)), m.group(1))
+
+    m = re.match(r"hl\.dsp\.exec_cmd\((.*)\)$", a)
+    if m:
+        inner = m.group(1).strip()
+        if inner in NAMES:
+            return NAMES[inner]
+        m2 = re.match(r"screenshot\s*\.\.\s*\"\s*(\w+)\"", inner)
+        if m2:
+            return {"smart": "Screenshot: area or window", "fullscreen": "Screenshot: whole screen",
+                    "allinone": "Screenshot: All-In-One", "region": "Screenshot: area"}.get(
+                        m2.group(1), "Screenshot: " + m2.group(1))
+        m2 = re.match(r"(\w+)\s*\.\.\s*\"\s*-e\s+(\S+)\"", inner)
+        if m2:
+            return f"{m2.group(2)} in a terminal"
+        cmd = concat(inner, env) or (lit[0] if lit else inner)
+        if "set-volume" in cmd:
+            return "Volume up" if "+" in cmd else "Volume down"
+        if "set-mute" in cmd:
+            return "Mute microphone" if "SOURCE" in cmd else "Mute"
+        if cmd.startswith("brightnessctl"):
+            return "Brightness up" if "+" in cmd else "Brightness down"
+        return "Run " + cmd
+
+    def field(name):
+        m = re.search(name + r"\s*=\s*(\"[^\"]*\"|[\w.+-]+)", a)
+        return m.group(1).strip('"') if m else None
+
+    direction = field("direction")
+    workspace = field("workspace")
+    if workspace in env:
+        workspace = str(env[workspace])
+
+    if a.startswith("hl.dsp.focus("):
+        if direction:
+            return "Focus " + direction
+        if workspace == "e+1":
+            return "Next workspace"
+        if workspace == "e-1":
+            return "Previous workspace"
+        if workspace:
+            return "Workspace " + workspace
+    if a.startswith("hl.dsp.window.move(") and workspace:
+        return f"Move window to workspace {workspace}" + (", stay here" if field("follow") == "false" else "")
+    if a.startswith("hl.dsp.window.swap(") and direction:
+        return "Swap window " + direction
+    if a.startswith("hl.dsp.window.resize("):
+        x, y = field("x"), field("y")
+        if x and y and field("relative") == "true":
+            if x != "0":
+                return "Wider" if not x.startswith("-") else "Narrower"
+            return "Taller" if not y.startswith("-") else "Shorter"
+        return "Resize window"
+    if a.startswith("hl.dsp.window.fullscreen("):
+        return "Maximise" if field("mode") == "maximized" else "Fullscreen"
+
+    simple = {
+        "hl.dsp.window.close()": "Close window",
+        "hl.dsp.window.pseudo()": "Pseudotile",
+        "hl.dsp.window.drag()": "Move window",
+        "hl.dsp.group.toggle()": "Group windows",
+        "hl.dsp.group.next()": "Next window in group",
+        "hl.dsp.group.prev()": "Previous window in group",
+        'hl.dsp.layout("togglesplit")': "Toggle split",
+    }
+    if a in simple:
+        return simple[a]
+    return re.sub(r"^hl\.dsp\.", "", a)
+
+
+def comment_above(i):
+    """The first sentence of the comment block right above line i."""
+    j = i - 1
+    block = []
+    while j >= 0 and lines[j].strip().startswith("--") and not lines[j].strip().startswith("---"):
+        block.insert(0, lines[j].strip().lstrip("-").strip())
+        j -= 1
+    if not block:
+        return None
+    text = " ".join(block)
+    return re.split(r"[:.,]", text, maxsplit=1)[0].strip() or None
+
+
+def emit(combo, action, i, env):
+    combo = concat(combo, env)
+    if combo is None:
+        return
+    parts = [p.strip() for p in combo.split("+")]
+    key = parts[-1]
+    mods = " ".join(p.upper() for p in parts[:-1])
+    if not key:
+        return
+    if action.strip().startswith("function"):
+        desc = comment_above(i) or "Lua function"
+    else:
+        desc = describe(action, env)
+    print(f"System\t{mods}\t{key}\t{desc}")
+
+
+loop = None  # (var, start, stop, {name: expr})
+i = 0
+while i < len(lines):
+    line = lines[i]
+    m = re.match(r"\s*for\s+(\w+)\s*=\s*(\d+)\s*,\s*(\d+)\s+do\s*$", line)
+    if m:
+        loop = (m.group(1), int(m.group(2)), int(m.group(3)), {})
+        i += 1
+        continue
+    if loop and re.match(r"\s*end\s*$", line):
+        loop = None
+        i += 1
+        continue
+    if loop:
+        m = re.match(r"\s*local\s+(\w+)\s*=\s*(.+?)\s*$", line)
+        if m:
+            loop[3][m.group(1)] = m.group(2)
+    m = re.match(r"\s*hl\.bind\((.*)$", line)
+    if m:
+        # Gather the whole call: balance parentheses across lines.
+        text, depth, j = "", 0, i
+        body = m.group(1)
+        while True:
+            for ch in body:
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    if depth == 0:
+                        break
+                    depth -= 1
+                text += ch
+            else:
+                j += 1
+                if j >= len(lines):
+                    break
+                text += "\n"
+                body = lines[j]
+                continue
+            break
+        args = split_args(text)
+        if len(args) >= 2:
+            if loop:
+                var, start, stop, locals_ = loop
+                for n in range(start, stop + 1):
+                    env = {var: n}
+                    for name, expr in locals_.items():
+                        mm = re.match(rf"{var}\s*%\s*(\d+)$", expr)
+                        env[name] = n % int(mm.group(1)) if mm else expr
+                    emit(args[0], args[1], i, env)
+            else:
+                emit(args[0], args[1], i, {})
+        i = max(i, j) + 1 if args and args[1].strip().startswith("function") else i + 1
+        continue
+    i += 1

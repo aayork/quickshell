@@ -122,6 +122,28 @@ Singleton {
     onLoaded: root.load(text())
   }
 
+  // The launcher's theme: keyword previews a theme before it is chosen:
+  // `theme preview <colors.toml>` paints the shell from that file without
+  // setting anything, `theme revert` goes back to the current theme. A real
+  // theme change (theme.name below) also ends a preview.
+  FileView {
+    id: previewFile
+    printErrors: false
+    onLoaded: root.load(text())
+  }
+
+  IpcHandler {
+    target: "theme"
+    function preview(path: string): void {
+      if (previewFile.path === path) previewFile.reload()
+      else previewFile.path = path
+    }
+    function revert(): void {
+      previewFile.path = ""
+      root.load(colorsFile.text())
+    }
+  }
+
   // A theme switch replaces the whole theme directory, which the watch on
   // colors.toml does not survive. The name file next to it is rewritten in
   // place every time, so it is the reliable signal.
@@ -131,6 +153,7 @@ Singleton {
     watchChanges: true
     printErrors: false
     onFileChanged: {
+      previewFile.path = ""
       colorsFile.reload()
       root.themeChanged()
     }

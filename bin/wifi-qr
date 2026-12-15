@@ -1,0 +1,32 @@
+#!/bin/bash
+
+# Show a QR code for the connected Wi-Fi network, for a phone to scan.
+#
+#   wifi-qr
+
+SHELL_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+PATH="$SHELL_ROOT/bin:$PATH"
+
+set -uo pipefail
+
+iface=$(nmcli -t -f DEVICE,TYPE,STATE device | awk -F: '$2 == "wifi" && $3 == "connected" { print $1; exit }')
+ssid=$(nmcli -t -f ACTIVE,SSID device wifi list ifname "$iface" --rescan no 2>/dev/null | awk -F: '$1 == "yes" { sub(/^yes:/, ""); print; exit }')
+if [[ -z $iface || -z $ssid ]]; then
+  notification-send -u normal "No Wi-Fi network" "Connect to a network first"
+  exit 1
+fi
+password=$(network-password "$iface" 2>/dev/null | tr -d '\n')
+
+# The WIFI: format escapes \ ; , : and " with a backslash.
+escape() { sed -e 's/[\\;,:"]/\\&/g' <<<"$1"; }
+
+if [[ -n $password ]]; then
+  payload="WIFI:T:WPA;S:$(escape "$ssid");P:$(escape "$password");;"
+else
+  payload="WIFI:T:nopass;S:$(escape "$ssid");;"
+fi
+
+file=$(mktemp --suffix=.png)
+trap 'rm -f "$file"' EXIT
+qrencode -s 16 -m 2 -o "$file" "$payload" || exit 1
+imv -W 600 -H 600 "$file"

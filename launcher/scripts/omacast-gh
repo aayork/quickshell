@@ -818,7 +818,7 @@ mode_prs() {
     local body
     if [[ -n $T_TEXT ]]; then
       # A word after the repository searches the repository, rather than
-      # filtering the thirty most recently updated. `pr:basecamp/omarchy theme`
+      # filtering the thirty most recently updated. `pr:owner/repo theme`
       # matched none of the three open pull requests with theme in the title,
       # because all three sat outside that window. The same fault, and the same
       # fix, as the issue path above it.
@@ -909,14 +909,14 @@ mode_issues() {
   authed || { signin_row; return; }
 
   # A repository and no number is that repository's issues. It used to fall
-  # through to your own inbox and filter it by nothing, so `issue:basecamp/omarchy`
-  # answered "nothing assigned to you" about a repo holding 455 open issues.
+  # through to your own inbox and filter it by nothing, so `issue:owner/repo`
+  # answered "nothing assigned to you" about a repo holding hundreds of open issues.
   if [[ $T_KIND == repo ]]; then
     local rbody
     if [[ -n $T_TEXT ]]; then
       # A word after the repository is a search of that repository, not a filter
       # over the thirty most recent. The window is what the graphql query
-      # fetches, so `basecamp/omarchy clipboard` found nothing on a repo with
+      # fetches, so `owner/repo clipboard` found nothing on a repo with
       # four open clipboard issues, none of which were in the newest thirty.
       # GitHub's own search reaches all of them and is one call either way.
       rbody=$(pull "repoissuesearch-$(key_for "$T_SLUG $T_TEXT")" 45 \

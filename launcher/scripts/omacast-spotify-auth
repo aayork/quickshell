@@ -13,7 +13,7 @@
 # The browser is sent back to http://127.0.0.1:8888/callback, answered by a
 # python3 http server that serves one request and exits. Spotify stopped
 # accepting `localhost` as a redirect host in 2025, so it has to be the literal
-# 127.0.0.1. python3 rather than socat or nc: it is on every Omarchy install,
+# 127.0.0.1. python3 rather than socat or nc: it is on every Arch install,
 # it can speak enough HTTP to close the tab politely, and it stops on its own.
 
 # Where this shell lives, with its own scripts first on the PATH.

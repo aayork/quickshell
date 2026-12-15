@@ -5,8 +5,7 @@
 # makes a live preview possible: no config write, no restart, and nothing to
 # undo beyond sending the previous colours back the same way.
 #
-# Modelled on omarchy-theme-set-foot, which does exactly this for the current
-# theme. The difference is the argument: this takes any theme's directory, so a
+# It takes any theme's directory rather than the current one, so a
 # launcher can walk a list and show each one on the real desktop.
 
 # Where this shell lives, with its own scripts first on the PATH.

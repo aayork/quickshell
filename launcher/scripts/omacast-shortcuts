@@ -7,20 +7,16 @@
 #   shortcuts:super shift   the ones whose combination matches
 #   shortcuts:win+k         the same, with the names people actually type
 #
-# The truth is `hyprctl binds`, but not straight from it. Omarchy configures
-# Hyprland from Lua, and Hyprland reports every Lua bind as dispatcher `__lua`
-# with a numeric arg, and reports `code:` binds with no key at all: 59 of the
-# 235 binds on this machine come back with an empty `key` field, which is most
-# of the workspace switching. `omarchy-menu-keybindings --print` already solves
-# both, by re-reading ~/.config/hypr/hyprland.lua for the keys Hyprland dropped
-# and resolving keycodes through the compiled XKB keymap, and it caches the
-# result against a hash of `hyprctl binds`, so it answers in about 10ms warm.
-# Parsing its "COMBO -> Action" lines is a far smaller lie than keeping a second
-# copy of that Lua scanner here.
+# The truth is `hyprctl binds`, but not straight from it. Hyprland is
+# configured from Lua here, and it reports every Lua bind as an opaque callback
+# with no description, so it can say which keys are bound but not what they do.
+# `omacast-shortcuts-lua` reads ~/.config/hypr/hyprland.lua instead: each
+# `hl.bind(<combo>, <action>)` names its action, which it turns into words, and
+# it expands the workspace loop.
 #
-# `hyprctl binds -j` is the fallback for a machine without Omarchy's menu. It is
-# honest but poorer: it can only report the binds that still carry a key, and
-# the modmask has to be translated here.
+# `hyprctl binds -j` is the fallback when the config cannot be read. It is
+# honest but poorer: it only has descriptions for binds that set one, and the
+# modmask has to be translated here.
 #
 # The launcher's own keys are in neither source. Ctrl+K, Ctrl+1 to Ctrl+9 and
 # Escape live in Launcher.qml's key handler and Hyprland has never heard of
@@ -41,48 +37,15 @@ set -uo pipefail
 
 query="${1:-}"
 
-# Omarchy's cheatsheet, reduced to the three facts a row needs. Its output is
-# "%-35s -> %s", so the arrow is the split and the padding is trimmed. The
-# combination itself has exactly one " + " in it, between the modifiers and the
-# key, which is why the modifiers can be recovered without a modmask table.
-omarchy_binds() {
-  command -v omarchy-menu-keybindings >/dev/null 2>&1 || return 1
-
-  # Captured rather than streamed, so "the menu is installed but answered
-  # nothing" falls through to `hyprctl` instead of being a silent empty keymap.
-  # A pipeline that prints no lines still exits 0, so the emptiness is the only
-  # thing that can be tested here.
+# Every bind in the Lua config, as "System<TAB>MODS<TAB>KEY<TAB>action".
+lua_binds() {
   local records
-  records=$(omarchy-menu-keybindings --print 2>/dev/null | awk -v sep=" → " '
-    {
-      at = index($0, sep)
-      if (at == 0) next
-
-      combo = substr($0, 1, at - 1)
-      action = substr($0, at + length(sep))
-      sub(/[ \t]+$/, "", combo)
-      sub(/[ \t]+$/, "", action)
-      if (action == "" || combo == "") next
-
-      split_at = index(combo, " + ")
-      if (split_at > 0) {
-        mods = substr(combo, 1, split_at - 1)
-        key = substr(combo, split_at + 3)
-      } else {
-        mods = ""
-        key = combo
-      }
-      if (key == "") next
-
-      printf "System\t%s\t%s\t%s\n", mods, key, action
-    }
-  ')
-
+  records=$(python3 -I "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/omacast-shortcuts-lua" 2>/dev/null)
   [[ -n $records ]] || return 1
   printf '%s\n' "$records"
 }
 
-# Without Omarchy's menu there is only the raw report, and a bind whose key
+# Without the Lua config there is only the raw report, and a bind whose key
 # Hyprland dropped cannot be drawn as a key, so it is left out rather than shown
 # as a modifier with a hole after it. The description is the action; a bind
 # without one has nothing to say, since `__lua` and `16` are not an answer.
@@ -137,7 +100,7 @@ omacast_binds() {
 }
 
 {
-  omarchy_binds || hyprctl_binds
+  lua_binds || hyprctl_binds
   omacast_binds
 } | jq -R -n -c --arg q "$query" '
   # A modifier is drawn as a word, not as a shout. The chips are small and there
@@ -191,8 +154,8 @@ omacast_binds() {
 
   | map(
       { scope: .[0],
-        # Canonical order, always. The two sources disagree: Omarchy prints
-        # "SHIFT CTRL" and the handler here was written "CTRL SHIFT", and
+        # Canonical order, always. The sources disagree: hyprland.lua says
+        # "SHIFT + CTRL" and the handler here was written "CTRL SHIFT", and
         # untouched that is two families holding one key each instead of one
         # family holding two.
         rawMods: (if .[1] == "" then []

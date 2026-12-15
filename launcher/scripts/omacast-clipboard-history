@@ -1,6 +1,6 @@
 #!/bin/bash
-# Emits JSON rows for Omacast's `ch:` keyword, from the history Omarchy's
-# own clipboard overlay already keeps.
+# Emits JSON rows for Omacast's `ch:` keyword, from the history the shell's
+# clipboard recorder (bin/clipboard-store) already keeps.
 #
 #   ch:            everything, newest first
 #   ch:token       only entries containing that

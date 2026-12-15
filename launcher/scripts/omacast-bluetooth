@@ -7,7 +7,7 @@
 #
 # Acting on a device goes through `bluetooth-device`, not through
 # bluetoothctl directly, because connecting has to survive the rfkill soft block
-# Omarchy uses as the real on/off state: a bare `bluetoothctl connect` fails
+# that serves as the real on/off state: a bare `bluetoothctl connect` fails
 # outright while the block is set.
 #
 # Reading is one busctl call to BlueZ rather than three to bluetoothctl. It is
@@ -154,7 +154,7 @@ if matches "bluetooth power adapter on off pair"; then
        kind: "radio", radioOn: true, radioLabel: "Bluetooth", iface: "hci0",
        actions: [
          { title: "Turn Bluetooth Off", shortcut: "↵", exec: "bluetooth-power off" },
-         { title: "Pair a New Device", exec: "shell-ipc -q shell summon omarchy.bluetooth" },
+         { title: "Pair a New Device", exec: "shell-ipc -q settings open bluetooth" },
          { title: "Restart Bluetooth", exec: "restart-bluetooth" }
        ] }'
 fi
@@ -248,7 +248,7 @@ while IFS=$'\x1f' read -r group address name paired connected rssi battery icon;
        actions: ([{ title: $p, shortcut: "↵", exec: $e }] + $extra + [
          { title: "Forget Device", exec: ("bluetooth-device forget " + $addr) },
          { title: "Copy Address", exec: ("printf %s " + ($addr | @sh) + " | wl-copy") },
-         { title: "Open Bluetooth Panel", exec: "shell-ipc -q shell summon omarchy.bluetooth" }
+         { title: "Open Bluetooth Panel", exec: "shell-ipc -q settings open bluetooth" }
        ])
      }
      # An absent field and a field set to null are the same to the view, but

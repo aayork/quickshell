@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Small machine-readable adapter between the Omarchy panel and pybmap."""
+"""Small machine-readable adapter between the shell's Bose panel and pybmap."""
 
 import argparse
 import errno

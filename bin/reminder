@@ -36,12 +36,9 @@ active_reminder_timers() {
   done < <(systemctl --user list-timers --all --output=json "aayork-reminder-*.timer" 2>/dev/null | jq -r '.[] | [.unit, .next] | @tsv')
 }
 
-refresh_indicator() {
-  shell-ipc -q indicators refresh >/dev/null 2>&1 || true
-}
-
+# The launcher's alarm: keyword is the interactive way to set one.
 open_interactive() {
-  shell-ipc shell summon reminders "{}"
+  shell-ipc -q launcher open "alarm: "
 }
 
 show_reminders() {
@@ -130,7 +127,6 @@ clear_reminders() {
   fi
 
   rm -f "$reminder_dir"/aayork-reminder-*.message 2>/dev/null || true
-  refresh_indicator
   notification-send -g 󰢌 "All reminders have been cleared"
 }
 
@@ -197,7 +193,6 @@ if [[ -n $custom_message ]]; then
 fi
 
 systemd-run --user --quiet --collect --on-active="${minutes}m" --unit="$unit" \
-  bash -c 'notification-send -g 󰢌 "Reminder" "$1"; rm -f "$2"; shell-ipc -q indicators refresh >/dev/null 2>&1 || true' bash "$message" "$message_file"
+  bash -c 'notification-send -g 󰢌 "Reminder" "$1"; rm -f "$2"' bash "$message" "$message_file"
 
-refresh_indicator
 notification-send -g 󰢌 "$confirmation_title" "$confirmation"

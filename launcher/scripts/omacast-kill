@@ -276,7 +276,7 @@ END {
     # The ancestor walk covers these when this runs under the launcher and
     # misses them entirely when it runs from a terminal, which is exactly when
     # a row offering to kill the shell would be most tempting to press.
-    if (a ~ /quickshell/ || a ~ /omarchy.*shell/ || a ~ /omacast/) continue
+    if (a ~ /quickshell/ || a ~ /omacast/) continue
 
     if (BARE && uid[p] != MYUID) continue
 

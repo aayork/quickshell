@@ -9,7 +9,7 @@
 #   alarm:half an hour tea       a fraction, said out loud
 #   alarm:                       what is already pending, and how long is left
 #
-# The reminders themselves are Omarchy's: `reminder <minutes> <message>`
+# The reminders themselves are bin/reminder's: `reminder <minutes> <message>`
 # arms a transient systemd user timer that sends the notification. This script
 # only reads the words and hands over, so a reminder set here is the same object
 # as one set from the bar, cancels the same way, and survives this launcher.
@@ -51,7 +51,6 @@ if (($# >= 2)) && [[ $1 == --cancel ]]; then
   [[ $unit == aayork-reminder-* && $unit != */* ]] || exit 0
   systemctl --user stop "${unit%.timer}.timer" >/dev/null 2>&1
   rm -f -- "$reminder_dir/${unit%.timer}.message" 2>/dev/null
-  shell-ipc -q omarchy.indicators refresh >/dev/null 2>&1
   exit 0
 fi
 
@@ -225,8 +224,8 @@ fi
 #
 # A clock is only read when the query says it is one: an "at", a day in front, an
 # am/pm, a separator, "o'clock", "noon", "midnight", or four digits. A bare "7"
-# stays seven minutes, which is what it has always meant here and what `omarchy
-# reminder 7` means too.
+# stays seven minutes, which is what it has always meant here and what
+# `reminder 7` means too.
 
 clock_hh=0
 clock_mm=0
@@ -579,7 +578,7 @@ else
   fire_at=$(date -d "+$minutes minutes" +%H:%M) || exit 0
   subtitle="Reminder in $(say_duration "$minutes"), at $fire_at"
   if ((minutes * 60 != total)); then
-    detail="Rounded up from $(format_span "$total")  ·  Omarchy reminders are whole minutes"
+    detail="Rounded up from $(format_span "$total")  ·  reminders are whole minutes"
   fi
 fi
 

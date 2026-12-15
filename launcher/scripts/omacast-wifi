@@ -9,12 +9,12 @@
 #
 #   active   disconnect
 #   saved    bring the saved connection up, no password to collect
-#   new      hand it to Omarchy's network panel, which owns the passphrase prompt
+#   new      hand it to the shell's network settings, which own the passphrase prompt
 #
 # The third one is the compromise. A launcher row cannot ask for a password:
 # there is no form view yet, so nothing here can take one. Rather than shelling
-# out to a terminal for something Omarchy already draws properly, the row opens
-# the network panel, which has the prompt, the retry on a wrong password and the
+# out to a terminal for something the shell already draws properly, the row opens
+# the network settings, which has the prompt, the retry on a wrong password and the
 # enterprise fields. Connecting in a terminal is kept as the second action for a
 # session with no bar. When a form view exists this becomes one row with a field
 # in it, and the panel goes back to being the fallback.
@@ -40,7 +40,7 @@ needle="${query,,}"
 
 command -v nmcli >/dev/null 2>&1 || exit 0
 
-panel="shell-ipc -q shell summon omarchy.network"
+panel="shell-ipc -q settings open network"
 
 # The radio first, because nothing below it can be true while it is off. A radio
 # that is off is not one more row in a list of networks, it is the reason the
@@ -185,7 +185,7 @@ while IFS= read -r line; do
     emit "$ssid" "$ssid" "Connected" "$lock" "${signal}%" "Disconnect" "$down" \
       "$(jq -cn --arg pw "$copy_password" --arg panel "$panel" '[
            { title: "Copy Password", exec: $pw },
-           { title: "Show QR Code", exec: "shell-ipc -q shell summon omarchy.wifiqr" },
+           { title: "Show QR Code", exec: "wifi-qr" },
            { title: "Speed Test", exec: "network-speedtest" },
            { title: "Open Network Panel", exec: $panel }
          ]')" "$((score + 9000))" \

@@ -333,8 +333,7 @@ stations() {
   # The project asks clients to resolve a mirror by DNS rather than pinning one
   # of the named hosts, which come and go. `all.api.radio-browser.info` is
   # itself the round-robin record, so curl gets a different healthy mirror per
-  # lookup without this needing dig, which is not installed on a stock Omarchy
-  # box.
+  # lookup without this needing dig, which is not installed everywhere.
   local host="all.api.radio-browser.info"
   local encoded url key file
   encoded=$(jq -rn --arg q "$query" '$q|@uri')

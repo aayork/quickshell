@@ -78,7 +78,7 @@ if [[ -n $isrc ]]; then
   # second limit never comes into it. The User-Agent is mandatory there: an
   # empty one is answered with 403.
   spotify_id=$(curl -sf --max-time 5 \
-    -H "User-Agent: omacast/0.1 ( https://github.com/pehcastro/better-omarchy )" \
+    -H "User-Agent: aayork-quickshell/1.0 ( https://github.com/aayork/quickshell )" \
     "https://musicbrainz.org/ws/2/isrc/$isrc?inc=url-rels&fmt=json" 2>/dev/null |
     grep -oP 'open\.spotify\.com/track/\K[A-Za-z0-9]+' | head -1)
 

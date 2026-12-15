@@ -3,8 +3,8 @@
 # stashes, without applying one to find out.
 #
 #   stash:               the repo you are in
-#   stash:omarchy        the repo called omarchy, wherever it is
-#   stash:omarchy login  only the stashes whose message or files say login
+#   stash:quickshell     the repo called quickshell, wherever it is
+#   stash:quickshell login only the stashes whose message or files say login
 #
 # "Did I stash that" is the whole question, and a list of `stash@{0} WIP on
 # main` cannot answer it: every line says the same thing. So each row carries

@@ -78,7 +78,7 @@ import time
 
 STATE = os.path.join(
     os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
-    "omarchy")
+    "aayork-quickshell")
 SOCKET = os.path.join(STATE, "omacast-agent.sock")
 PREVIEWS = os.path.join(STATE, "omacast-agent-previews.json")
 
@@ -166,9 +166,7 @@ DENIED = [
     # The machine's software, and the machine's session.
     "Bash(pacman:*)", "Bash(yay:*)", "Bash(paru:*)", "Bash(systemctl:*)",
     "Bash(loginctl:*)", "Bash(reboot:*)", "Bash(poweroff:*)",
-    "Bash(shutdown:*)", "Bash(omarchy update:*)", "Bash(omarchy pkg:*)",
-    "Bash(omarchy install:*)", "Bash(omarchy system:*)",
-    "Bash(omarchy refresh:*)", "Bash(omarchy reinstall:*)",
+    "Bash(shutdown:*)",
     # Credentials. A read is as bad as a write here.
     "Bash(pass:*)", "Bash(gpg:*)", "Bash(ssh-keygen:*)", "Bash(ssh-add:*)",
     "Bash(secret-tool:*)", "Bash(passwd:*)", "Bash(keyctl:*)",
@@ -201,7 +199,8 @@ lines, no preamble, no markdown headings, no bullet lists longer than three
 items. When you did something rather than found something out, say what is now
 true: "four terminals on workspace 4", not "I have completed the task".
 
-This is Omarchy (Arch + Hyprland). Hyprland is configured in Lua here, and
+This is Arch Linux with Hyprland and the aayork-quickshell desktop shell
+(~/Projects/aayork-quickshell). Hyprland is configured in Lua here, and
 `hyprctl dispatch` takes a Lua expression, not the old string form: what you
 pass is wrapped as `return hl.dispatch(<your argument>)`.
 
@@ -224,9 +223,9 @@ right and which waits for windows to actually appear before returning. Run
       omacast-agent desk empty
       omacast-agent desk tile 4 terminal
 
-Before changing anything under ~/.config/hypr, ~/.config/aayork-quickshell, the bar, a
-theme, a keybinding, or before reaching for an `omarchy` command, load the
-`omarchy` skill: it is installed here and it is more current than you are."""
+Themes: `theme-list` names them, `theme-set <name>` switches. The bar,
+launcher and panels are QML in the shell's repo and reload on save; its
+scripts are in its bin/ folder."""
 
 EXAMPLES = [
     "open a new workspace and split it into four terminals",
@@ -1381,8 +1380,8 @@ def cmd_term(token):
         "codex": ["codex", entry["instruction"]],
         "gemini": ["gemini", "-i", entry["instruction"]],
     }.get(agent["id"], [agent["bin"], entry["instruction"]])
-    # `xdg-terminal-exec` first, and not `$TERMINAL`: on Omarchy that variable
-    # holds `xdg-terminal-exec` itself, which takes `--dir=` and a bare command
+    # `xdg-terminal-exec` first, and not `$TERMINAL`: that variable may hold
+    # `xdg-terminal-exec` itself, which takes `--dir=` and a bare command
     # rather than `--working-directory ... -e ...`, so the obvious spelling
     # launched nothing at all and Ctrl+K did nothing visible.
     if which("xdg-terminal-exec"):
@@ -1515,16 +1514,34 @@ def desk_empty():
 TERMINALS = ("alacritty", "ghostty", "foot", "kitty", "wezterm")
 
 
+def terminal_cwd():
+    """The working directory of the focused window's newest child process (the
+    shell in a terminal's active tab), or None."""
+    try:
+        out = subprocess.run(["hyprctl", "activewindow", "-j"], timeout=2,
+                             capture_output=True, text=True).stdout
+        pid = int(json.loads(out or "{}").get("pid") or 0)
+        if pid <= 0:
+            return None
+        kids = subprocess.run(["pgrep", "-n", "-P", str(pid)], timeout=2,
+                              capture_output=True, text=True).stdout.split()
+        path = os.readlink("/proc/%s/cwd" % (kids[0] if kids else pid))
+        return path if os.path.isdir(path) else None
+    except Exception:
+        return None
+
+
 def app_command(name):
-    """An application name, resolved to something that starts it. `omarchy
-    launch terminal` is preferred for a terminal because it opens in the active
-    terminal's directory, which is what a person means by "another one"."""
+    """An application name, resolved to something that starts it. A terminal
+    opens in the active terminal's directory, which is what a person means by
+    "another one"."""
     name = " ".join(str(name or "").split()).lower()
     if not name:
         return None
     if name in ("terminal", "term", "console", "shell"):
-        if which("omarchy"):
-            return ["omarchy", "launch", "terminal"]
+        cwd = terminal_cwd()
+        if which("xdg-terminal-exec"):
+            return ["xdg-terminal-exec"] + (["--dir=" + cwd] if cwd else [])
         for cand in TERMINALS:
             if which(cand):
                 return [cand]
@@ -1713,7 +1730,7 @@ def cmd_desk(args):
 # Nothing below reimplements anything. Every system sentence ends up calling
 # the same command the keyword for it already calls: `vol:` sets a level with
 # `omacast-volume set`, `bri:` with `brightness-display`, `theme:` with
-# `omarchy theme set`. Those are written, tested and used every day, and a
+# `theme-set`. Those are written, tested and used every day, and a
 # second way to set the volume that is only reachable from `do:` would be a
 # second thing to keep right.
 
@@ -1889,7 +1906,7 @@ def themes():
     should not need the daemon restarted to be typeable."""
     if time.time() - _THEMES[0] > 60:
         try:
-            out = subprocess.run(["omarchy", "theme", "list"], timeout=4,
+            out = subprocess.run(["theme-list"], timeout=4,
                                  capture_output=True, text=True).stdout
             _THEMES[1] = [t.strip() for t in out.splitlines() if t.strip()]
         except Exception:
@@ -1954,7 +1971,7 @@ def system_plan(text):
                        ["brightness-display", "%d%%" % n],
                        "brightness at %d%%" % n)
 
-    # a screenshot, in the three shapes omarchy already takes one in
+    # a screenshot, in the three shapes bin/screenshot already takes
     m = re.fullmatch(r"(?:take |grab |capture )?a? ?screenshot"
                      r"(?: of (?:the )?(?P<what>whole screen|screen|"
                      r"everything|this window|the active window))?", text)
@@ -1980,11 +1997,11 @@ def system_plan(text):
                      r"(?P<name>.{1,40}?)(?: theme)?"
                      r"|(?:switch|change) to (?:the )?(?P<n2>.{1,40}?) theme",
                      text)
-    if m and which("omarchy"):
+    if m and which("theme-set"):
         theme = theme_named(m.group("name") or m.group("n2"))
         if theme:
             return one("Switch to the %s theme" % theme,
-                       ["omarchy", "theme", "set", theme],
+                       ["theme-set", theme],
                        theme + " theme")
 
     # bluetooth, on or off, which is a state and not a toggle

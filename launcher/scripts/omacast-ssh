@@ -23,8 +23,8 @@
 # whether you have ever actually connected to this machine.
 #
 # The terminal is whatever xdg-terminal-exec resolves, through
-# launch-tui, so this follows `omarchy default terminal` rather than
-# hardcoding one.
+# launch-tui, so this follows the default terminal rather than hardcoding
+# one.
 
 # Where this shell lives, with its own scripts first on the PATH.
 SHELL_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"

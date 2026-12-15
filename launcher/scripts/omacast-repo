@@ -268,11 +268,22 @@ up_to_repo() {
   return 1
 }
 
+# The working directory of the focused terminal: the newest process under the
+# focused window, which for a terminal is the shell in its active tab or split.
+terminal_cwd() {
+  local pid child
+  pid=$(hyprctl activewindow -j 2>/dev/null | jq -r '.pid // empty') || return 1
+  [[ $pid =~ ^[0-9]+$ ]] || return 1
+  child=$(pgrep -n -P "$pid" 2>/dev/null) || child=$pid
+  readlink "/proc/$child/cwd" 2>/dev/null
+}
+
 # A launcher has no working directory, so "the repo I am in" has to be inferred.
 # In order of how much the answer was actually chosen by the user: an explicit
 # environment override, then a repo pinned from this extension's own action
 # list, then the directory of the terminal that had focus before the launcher
-# opened (the same trick Omarchy's own terminal-in-cwd keybinding uses), then
+# opened (read from the focused window's shell, since a layer launcher does
+# not take Hyprland's focus), then
 # the repo touched most recently. The first three are what you meant; the last
 # one is a guess that is right often enough to beat answering nothing.
 current_repo() {
@@ -291,8 +302,7 @@ current_repo() {
     fi
   fi
 
-  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && command -v omarchy-cmd-terminal-cwd >/dev/null 2>&1; then
-    candidate=$(omarchy-cmd-terminal-cwd 2>/dev/null)
+  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && candidate=$(terminal_cwd); then
     if [[ -n $candidate ]] && candidate=$(up_to_repo "$candidate"); then
       printf '%s' "$candidate"
       return 0
@@ -379,8 +389,8 @@ if [[ $mode == "--resolve" ]]; then
 
   target="" leftover=""
   if [[ -n $raw ]]; then
-    # The whole thing as a name first, so a repo called "better omarchy" is not
-    # read as the repo "better" filtered by "omarchy".
+    # The whole thing as a name first, so a repo called "aayork quickshell" is not
+    # read as the repo "aayork" filtered by "quickshell".
     if target=$(find_repo "$raw"); then
       leftover=""
     elif [[ $raw == *[[:space:]]* ]] && target=$(find_repo "${raw%%[[:space:]]*}"); then

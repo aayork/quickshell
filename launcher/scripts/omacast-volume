@@ -16,7 +16,7 @@
 # Output goes through audio-output-sink, so a speaker tuning or an
 # EasyEffects sink in front of the hardware does not swallow the change: setting
 # the DSP sink's volume alters the level going *into* the processing, and the
-# number moves while the speakers do not. Omarchy has no helper that sets an
+# number moves while the speakers do not. There is no helper that sets an
 # absolute level -- audio-output-volume only steps and toggles -- so the
 # set path is pactl here, with the same OSD call the keys make.
 
