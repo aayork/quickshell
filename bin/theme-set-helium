@@ -15,6 +15,12 @@ share="$HOME/.local/share/aayork-quickshell"
 theme_ext="$share/helium-theme"
 pip_ext="$share/helium-pip"
 flags="${XDG_CONFIG_HOME:-$HOME/.config}/helium-browser-flags.conf"
+# SimpleStart new-tab page (github.com/SpringDallies/Simple-start, local
+# branch desktop-theme adds a "desktop" theme that reads desktop-theme.js).
+# Optional: loaded only while the checkout exists. It is loaded in place, and
+# Chromium re-reads an unpacked extension's files on each page load, so new
+# tabs follow theme changes without a restart.
+start_ext="$HOME/Applications/simple-start"
 
 [[ -f $state/helium-theme.json ]] && command -v helium-browser >/dev/null || exit 0
 
@@ -28,15 +34,25 @@ else
   : >"$pip_ext/theme.js" # pip.js falls back to built-in colours
 fi
 
-# Chromium honours only the last --load-extension, so both share one line.
-want="--load-extension=$theme_ext,$pip_ext"
+extensions="$theme_ext,$pip_ext"
+if [[ -f $start_ext/manifest.json ]]; then
+  if [[ -f $state/simplestart-theme.js ]]; then
+    cp "$state/simplestart-theme.js" "$start_ext/desktop-theme.js"
+  else
+    : >"$start_ext/desktop-theme.js" # the page falls back to obsidian colours
+  fi
+  extensions+=",$start_ext"
+fi
+
+# Chromium honours only the last --load-extension, so all share one line.
+want="--load-extension=$extensions"
 grep -qxF -- "$want" "$flags" 2>/dev/null && exit 0
 
 mkdir -p "${flags%/*}"
 tmp=$(mktemp)
-grep -vE -- "^# Desktop theme \(aayork-quickshell|^--load-extension=$theme_ext(,|$)" "$flags" 2>/dev/null >"$tmp"
+grep -vE -- "^# Desktop theme .*\(aayork-quickshell|^--load-extension=$theme_ext(,|$)" "$flags" 2>/dev/null >"$tmp"
 {
-  echo "# Desktop theme + PiP button (aayork-quickshell bin/theme-set-helium)"
+  echo "# Desktop theme + PiP button + SimpleStart (aayork-quickshell bin/theme-set-helium)"
   echo "$want"
 } >>"$tmp"
 mv "$tmp" "$flags"
