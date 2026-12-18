@@ -1,22 +1,28 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import qs.services
 import qs.theme
 
-// The launcher's `mouse:` panel: the Razer mouse's battery, DPI stages,
-// polling rate and Hyprland's pointer acceleration and speed.
+// The launcher's `mouse:` panel: the mouse's battery, DPI stages, polling
+// rate (plus motion sync, debounce and sleep on an ATK mouse) and Hyprland's
+// pointer acceleration and speed.
 ColumnLayout {
   id: root
 
   // The mouse's own button stages, so a stage lights up whichever way the
   // DPI was picked.
   readonly property var stages: Mouse.stages.length > 0 ? Mouse.stages : [400, 800, 1600, 3200, 6400]
-  // The colour the mouse's indicator LED flashes for each stage slot, from
+  // The colour the Razer's indicator LED flashes for each stage slot, from
   // Razer's guide (red, green, blue, cyan, yellow); the firmware fixes it.
   // Saturated like the LED itself rather than the theme's softer palette.
-  readonly property var stageColors: ["#ff2a2a", "#22e04a", "#2346ff", "#1fd8f0", "#ffd81f"]
+  // None on an ATK mouse (the user does not want them there).
+  readonly property var stageColors: Mouse.atk ? [] : ["#ff2a2a", "#22e04a", "#2346ff", "#1fd8f0", "#ffd81f"]
   readonly property int stage: stages.indexOf(Mouse.dpi)
   readonly property color stageColor: stage >= 0 && stage < stageColors.length ? stageColors[stage] : Theme.dim
+  // A product picture, assets/mice/<name as a slug>.png, when there is one
+  // (white background cut away).
+  readonly property string picture: Mouse.name === "" ? "" : Quickshell.shellDir + "/assets/mice/" + Mouse.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".png"
 
   spacing: 8
 
@@ -102,21 +108,39 @@ ColumnLayout {
     }
   }
 
+  Image {
+    id: picture
+    visible: status === Image.Ready
+    Layout.alignment: Qt.AlignHCenter
+    Layout.topMargin: 4
+    Layout.bottomMargin: 4
+    Layout.preferredHeight: visible ? 110 : 0
+    Layout.preferredWidth: visible ? Math.round(110 * implicitWidth / Math.max(1, implicitHeight)) : 0
+    source: root.picture
+    fillMode: Image.PreserveAspectFit
+    smooth: true
+    mipmap: true
+    asynchronous: true
+    // Read fresh each time, so swapping the file shows without a restart.
+    cache: false
+  }
+
   // Logo and name, the DPI, and fine steps.
   RowLayout {
     Layout.fillWidth: true
     spacing: Theme.spacing
 
     RazerLogo {
+      visible: !Mouse.atk
       size: 14
       color: Theme.dim
     }
     Label {
-      text: Mouse.name.replace(/^Razer\s+/, "")
+      text: Mouse.name.replace(/^(Razer|ATK)\s+/, "")
       Layout.fillWidth: true
     }
     Rectangle {
-      visible: root.stage >= 0
+      visible: root.stage >= 0 && root.stage < root.stageColors.length
       Layout.alignment: Qt.AlignVCenter
       implicitWidth: 6
       implicitHeight: 6
@@ -132,8 +156,8 @@ ColumnLayout {
 
     IconButton {
       icon: "−"
-      enabled: Mouse.dpi > 100
-      onClicked: Mouse.setDpi(Math.max(100, Mouse.dpi - 50))
+      enabled: Mouse.dpi > Mouse.minDpi
+      onClicked: Mouse.setDpi(Math.max(Mouse.minDpi, Mouse.dpi - 50))
     }
     IconButton {
       icon: "+"
@@ -161,7 +185,7 @@ ColumnLayout {
   }
 
   RowLayout {
-    visible: Mouse.poll > 0
+    visible: Mouse.poll > 0 && Mouse.pollRates.length <= 3
     Layout.fillWidth: true
     spacing: Theme.spacing
 
@@ -172,6 +196,59 @@ ColumnLayout {
       current: Mouse.poll
       onPicked: function(value) { Mouse.setPoll(value) }
     }
+  }
+
+  // Too many rates for one row beside the label (ATK: 125 to 8000 Hz), so
+  // the strip gets the full width under it, in kHz past 1000.
+  Label {
+    visible: Mouse.poll > 0 && Mouse.pollRates.length > 3
+    text: "Polling"
+    color: Theme.dim
+  }
+  Choices {
+    visible: Mouse.poll > 0 && Mouse.pollRates.length > 3
+    Layout.fillWidth: true
+    options: Mouse.pollRates.map(r => ({ label: r >= 1000 ? (r / 1000) + "K" : String(r), value: r }))
+    current: Mouse.poll
+    onPicked: function(value) { Mouse.setPoll(value) }
+  }
+
+  RowLayout {
+    visible: Mouse.atk
+    Layout.fillWidth: true
+    spacing: Theme.spacing
+
+    Label { text: "Motion sync"; color: Theme.dim; Layout.fillWidth: true }
+    Toggle {
+      checked: Mouse.motionSync
+      onToggled: Mouse.setMotionSync(!Mouse.motionSync)
+    }
+  }
+
+  Label {
+    visible: Mouse.atk && Mouse.debounce >= 0
+    text: "Debounce (ms)"
+    color: Theme.dim
+  }
+  Choices {
+    visible: Mouse.atk && Mouse.debounce >= 0
+    Layout.fillWidth: true
+    options: Mouse.debounceOptions.map(ms => ({ label: String(ms), value: ms }))
+    current: Mouse.debounce
+    onPicked: function(value) { Mouse.setDebounce(value) }
+  }
+
+  Label {
+    visible: Mouse.atk && Mouse.sleepSeconds >= 0
+    text: "Sleep after"
+    color: Theme.dim
+  }
+  Choices {
+    visible: Mouse.atk && Mouse.sleepSeconds >= 0
+    Layout.fillWidth: true
+    options: Mouse.sleepOptions.map(sec => ({ label: sec < 60 ? sec + "s" : (sec / 60) + "m", value: sec }))
+    current: Mouse.sleepSeconds
+    onPicked: function(value) { Mouse.setSleep(value) }
   }
 
   RowLayout {

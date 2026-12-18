@@ -1,0 +1,20 @@
+#!/usr/bin/python3 -I
+# atkctl (atk-control, from the AUR) with the mice it does not know yet added
+# (see atk_local.py).
+#
+#   atk <atkctl arguments>      e.g. atk status --json, atk dpi 1600, atk polling 2000
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+import atk_local  # noqa: E402
+
+if not atk_local.available:
+    print("atk-control is not installed (AUR: atk-control)", file=sys.stderr)
+    sys.exit(1)
+
+from atk_control import cli  # noqa: E402
+
+sys.exit(cli.main())

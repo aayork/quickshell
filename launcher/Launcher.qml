@@ -61,8 +61,8 @@ Scope {
     { id: "emoji", title: "Emoji", subtitle: "Find and paste an emoji", keyword: "emoji",
       aliases: ["emojis", "e", "smiley", "symbol"], glyph: Icons.glyph(0xF01F5), minChars: 0, debounceMs: 0, maxRows: 2500, provider: emoji, grid: true },
     // Shows the mouse settings panel in place of a list.
-    { id: "mouse", title: "Mouse", subtitle: "Razer DPI, polling and speed", keyword: "mouse",
-      aliases: ["razer", "dpi", "pointer", "sensitivity", "acceleration"], glyph: Icons.glyph(0xF037D), minChars: 0, debounceMs: 0, maxRows: 1, panel: "mouse" },
+    { id: "mouse", title: "Mouse", subtitle: "DPI, polling and speed", keyword: "mouse",
+      aliases: ["razer", "atk", "dpi", "pointer", "sensitivity", "acceleration"], glyph: Icons.glyph(0xF037D), minChars: 0, debounceMs: 0, maxRows: 1, panel: "mouse" },
     // The same for headphones: output, Bluetooth, jacks, Bose and AirPods.
     { id: "headphones", title: "Headphones", subtitle: "Output, battery, noise control, Bose and AirPods", keyword: "headphones",
       aliases: ["headphone", "bose", "airpods", "earbuds", "anc", "noise", "eq", "equalizer", "audio", "output", "sound"],
@@ -482,7 +482,8 @@ Scope {
     if (extension.provider) return extension.provider.rows(scoped.text)
     if (extension.panel === "mouse") {
       if (Mouse.connected) return []
-      return [hintRow(Mouse.present ? "The mouse is asleep. Move it to wake it" : "No Razer mouse found", extension)]
+      return [hintRow(Mouse.lockedOut ? "Close the ATK Control app to change settings here"
+        : Mouse.present ? "The mouse is asleep. Move it to wake it" : "No mouse found", extension)]
     }
     if (extension.panel === "headphones") return []
     if (scoped.text.trim().length < extension.minChars) return [hintRow("Keep typing to search " + extension.title, extension)]
@@ -657,7 +658,8 @@ Scope {
     if (scoped && scoped.extension.provider) {
       debounce.stop()
       if (id !== previous) scoped.extension.provider.refresh()
-    } else if (scoped) {
+    } else if (scoped && scoped.extension.search) {
+      // Panels (mouse:) have no search to run.
       debounce.restart()
     } else {
       debounce.stop()

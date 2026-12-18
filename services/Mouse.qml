@@ -3,8 +3,9 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Razer mouse: DPI and polling rate over hidraw (bin/mouse), acceleration and
-// sensitivity through Hyprland. bin/mouse does the talking; this keeps its
+// The mouse: a Razer one over hidraw or an ATK/VXE one through atk-control
+// (bin/mouse picks whichever answers), acceleration and sensitivity through
+// Hyprland. bin/mouse does the talking; this keeps its
 // last answer and queues changes the same way the Bose service does.
 Singleton {
   id: root
@@ -14,7 +15,7 @@ Singleton {
 
   readonly property string helper: Quickshell.shellDir + "/bin/mouse"
 
-  // Last answer; null while no Razer mouse is around.
+  // Last answer; null while no mouse is around.
   property var state: null
   property string error: ""
   readonly property bool busy: statusProcess.running || actionProcess.running
@@ -26,16 +27,29 @@ Singleton {
   readonly property bool enabled: Config.features.mouse
   readonly property bool connected: enabled && present && online
   readonly property string name: state ? state.name : ""
+  // "razer" or "atk"; ATK mice also have motion sync, debounce and sleep.
+  readonly property string brand: state && state.brand ? state.brand : "razer"
+  readonly property bool atk: brand === "atk"
+  // The atk-control app has the mouse open, which locks everyone else out.
+  readonly property bool lockedOut: state ? state.busy === true : false
   readonly property int battery: state && state.battery !== undefined ? state.battery : -1
   readonly property bool charging: state ? state.charging === true : false
   readonly property int dpi: state ? state.dpi : 0
+  readonly property int minDpi: state && state.minDpi ? Math.max(50, state.minDpi) : 100
   readonly property int maxDpi: state ? state.maxDpi : 0
   // What the DPI button cycles through.
   readonly property var stages: state && state.stages ? state.stages : []
+  // The mouse's own LED colour per stage when it reports them (ATK).
+  readonly property var stageColors: state && state.stageColors ? state.stageColors : []
   readonly property int poll: state ? state.poll : 0
   readonly property var pollRates: state ? state.pollRates : []
   readonly property bool flat: state ? state.accel === "flat" : false
   readonly property real sensitivity: state ? state.sensitivity : 0
+  readonly property bool motionSync: state ? state.motionSync === true : false
+  readonly property int debounce: state && state.debounce !== undefined ? state.debounce : -1
+  readonly property var debounceOptions: state && state.debounceOptions ? state.debounceOptions : []
+  readonly property int sleepSeconds: state && state.sleep !== undefined ? state.sleep : -1
+  readonly property var sleepOptions: state && state.sleepOptions ? state.sleepOptions : []
 
   // Newest value per kind only, so dragging a slider sends where it ended up.
   property var queued: ({})
@@ -69,6 +83,9 @@ Singleton {
 
   function setDpi(value) { send("dpi", value, { dpi: value }) }
   function setPoll(value) { send("poll", value, { poll: value }) }
+  function setMotionSync(on) { send("motion-sync", on ? "on" : "off", { motionSync: on }) }
+  function setDebounce(ms) { send("debounce", ms, { debounce: ms }) }
+  function setSleep(seconds) { send("sleep", seconds, { sleep: seconds }) }
   function setFlat(on) { send("accel", on ? "flat" : "adaptive", { accel: on ? "flat" : "adaptive" }) }
   function setSensitivity(value) {
     value = Math.round(value * 20) / 20

@@ -1,9 +1,12 @@
 #!/usr/bin/python3 -I
-# Razer mouse settings for the control center.
+# Mouse settings for the launcher's mouse: panel: a Razer mouse, or an ATK/VXE
+# one through atk-control (AUR). Whichever answers is used; Razer first.
 #
-#   mouse status            JSON: name, battery, dpi, stages, poll rate, accel, sensitivity
+#   mouse status            JSON: name, brand, battery, dpi, stages, poll rate,
+#                           accel, sensitivity (+ motion sync, debounce, sleep on ATK)
 #   mouse dpi <n>           DPI (same on both axes)
 #   mouse poll <hz>         polling rate
+#   mouse motion-sync <on|off>, mouse debounce <ms>, mouse sleep <s>   ATK only
 #   mouse accel <flat|adaptive>
 #   mouse sensitivity <-1..1>
 #   mouse restore           put the saved DPI and polling rate back
@@ -19,6 +22,10 @@
 # install/70-aayork-razer.rules (uaccess). DPI and polling rate are saved in
 # mouse.json in the shell's state folder and put back when the mouse comes
 # back from being unreachable.
+# ATK/VXE mice go through atk-control's library (atk_local.py adds the models
+# it does not know yet). They keep every setting onboard, so nothing is saved
+# or restored here; the DPI is the active stage's value, so picking a stage
+# value switches stage and −/+ edit the active stage.
 # Acceleration and sensitivity are Hyprland settings: applied live with
 # `hyprctl eval`, and saved to mouse.lua in the shell's state folder, which
 # hyprland.lua loads after its input section so they survive a reload.
@@ -31,6 +38,17 @@ import select
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+try:
+    import atk_local
+    if atk_local.available:
+        from atk_control import protocol as atk_protocol
+        from atk_control.controller import controller_for as atk_controller_for
+    else:
+        atk_local = None
+except Exception:
+    atk_local = None
 
 STATE_DIR = os.path.expanduser("~/.local/state/aayork-quickshell")
 LUA_FILE = os.path.join(STATE_DIR, "mouse.lua")
@@ -76,6 +94,8 @@ class NoAnswer(Exception):
 
 
 class Mouse:
+    brand = "razer"
+
     def __init__(self, pid, control, buttons):
         self.pid = pid
         self.name, self.max_dpi, self.tid = MICE[pid]
@@ -169,6 +189,98 @@ class Mouse:
             return False
 
 
+class AtkMouse:
+    # An ATK/VXE mouse behind atk-control. Each use opens the device, reads it
+    # whole and closes it again: atk-control's own app and CLI lock the device
+    # while it is open, so it is held only for the moment it is needed.
+    brand = "atk"
+
+    def __init__(self, info):
+        self.info = info
+        self.control = info.path
+        self.c = None
+
+    def open(self, attempts=12):
+        for i in range(attempts):
+            c = atk_controller_for(self.info)
+            try:
+                c.open()
+                break
+            except atk_protocol.DeviceBusy:
+                if i == attempts - 1:
+                    raise NoAnswer("atk-control has the mouse open")
+                time.sleep(0.25)
+            except atk_protocol.PermissionDenied:
+                fail("Cannot open the mouse: reinstall atk-control (its udev rule is missing)")
+            except (atk_protocol.ProtocolError, OSError) as e:
+                raise NoAnswer(str(e))
+        if c.read_only:
+            c.close()
+            fail("atk-control does not know this mouse yet (add it to bin/atk_local.py)")
+        self.c = c
+        return c
+
+    def close(self):
+        if self.c is not None:
+            self.c.close()
+
+    def write(self, method, *args):
+        c = self.open()
+        try:
+            result = getattr(c, method)(*args)
+            # Onboard storage, so it survives a power cycle.
+            c.commit_settings()
+            return result
+        finally:
+            c.close()
+
+    def set_dpi(self, value):
+        c = self.open()
+        try:
+            values = [x for x, _ in c.state.stages]
+            if value in values:
+                c.set_active_stage(values.index(value))
+            else:
+                c.set_stage_dpi(c.state.active_stage, value)
+            c.commit_settings()
+        finally:
+            c.close()
+
+    def status(self):
+        c = self.open()
+        try:
+            st, caps = c.state, c.caps
+            return {
+                "brand": "atk",
+                "name": st.model_name or "ATK mouse",
+                "dpi": st.dpi,
+                "minDpi": caps.sensor.min_dpi,
+                "maxDpi": caps.sensor.max_dpi,
+                "stages": [x for x, _ in st.stages],
+                "stageColors": list(st.stage_colors),
+                "poll": st.polling_rate or -1,
+                "pollRates": list(caps.polling_rates),
+                "battery": st.battery if st.battery is not None else -1,
+                "charging": bool(st.charging),
+                "motionSync": bool(st.motion_sync),
+                "debounce": st.debounce_ms if st.debounce_ms is not None else -1,
+                "debounceOptions": list(caps.debounce_options),
+                "sleep": st.sleep_seconds if st.sleep_seconds is not None else -1,
+                "sleepOptions": list(caps.sleep_options),
+            }
+        finally:
+            c.close()
+
+
+def find_atk():
+    if atk_local is None:
+        return []
+    try:
+        return [AtkMouse(info) for info in atk_protocol.discover()]
+    except Exception:
+        return []
+
+
 def read(path):
     try:
         with open(path) as f:
@@ -212,13 +324,27 @@ def pick(mice):
     return mice[0] if mice else None
 
 
-def mouse():
+def razer():
     mice = find_mice()
     if not mice:
-        fail("No Razer mouse found")
+        return None
     if not all(os.access(m.control, os.R_OK | os.W_OK) for m in mice):
         fail("Cannot open the mouse: install install/70-aayork-razer.rules to /etc/udev/rules.d")
     return pick(mice)
+
+
+def mouse():
+    # A Razer mouse that answers, else an ATK one, else the Razer that is
+    # asleep (so the shell can say so).
+    m = razer()
+    if m is not None and m.answers():
+        return m
+    atk = find_atk()
+    if atk:
+        return atk[0]
+    if m is not None:
+        return m
+    fail("No mouse found")
 
 
 def load_saved():
@@ -353,6 +479,65 @@ def read_after_press(m, last):
     return value
 
 
+def razer_answering():
+    return any(m.answers() for m in find_mice())
+
+
+def watch_atk(m, set_online):
+    # Returns when the dongle goes away or a Razer mouse starts answering.
+    # The device is opened per read and closed straight after, so the
+    # atk-control app and atkctl can still get at it.
+    c = None
+    last = None
+    misses = 0
+    checked = time.monotonic()
+    while True:
+        # A failed read holds the device for about two seconds, so back off
+        # while the mouse is not answering; atk-control's app and atkctl
+        # would otherwise find it locked nearly all the time.
+        time.sleep(POLL_SECONDS if misses == 0 else 3)
+        if not os.path.exists(m.control):
+            return
+        if time.monotonic() - checked > 10:
+            checked = time.monotonic()
+            if razer_answering():
+                return
+        try:
+            if c is None:
+                c = atk_controller_for(m.info)
+                c.open()
+                c.close()
+                state = c.state
+            else:
+                c.transport.open()
+                try:
+                    # Cheap and raises when the mouse does not answer, which
+                    # read_live alone would not.
+                    c.transport.read_identity()
+                    state = c.read_live()
+                finally:
+                    c.transport.close()
+        except atk_protocol.DeviceBusy:
+            # The atk-control app holds it for as long as it is open.
+            misses += 1
+            if misses >= OFFLINE_AFTER:
+                set_online(False)
+            continue
+        except Exception:
+            # Asleep or out of range: the dongle still answers, the mouse not.
+            c = None
+            last = None
+            misses += 1
+            if misses >= OFFLINE_AFTER:
+                set_online(False)
+            continue
+        misses = 0
+        set_online(True)
+        if state.dpi and state.dpi != last:
+            emit("dpi %d" % state.dpi)
+            last = state.dpi
+
+
 def watch():
     # A change between two good reads is the DPI button, so it is saved. A
     # change after the mouse went quiet is a reset, so the saved DPI goes
@@ -373,6 +558,14 @@ def watch():
             close_all(fds)
             fds = []
             device = pick(find_mice())
+            if device is None or not device.answers():
+                atk = find_atk()
+                if atk:
+                    online = None
+                    watch_atk(atk[0], set_online)
+                    online = None
+                    device = None
+                    continue
             if device is None:
                 set_online(False)
                 time.sleep(5)
@@ -451,7 +644,20 @@ def apply_hyprland(accel, sensitivity):
 def status():
     m = mouse()
     accel, sensitivity = saved()
+    if m.brand == "atk":
+        try:
+            info = m.status()
+        except NoAnswer as e:
+            # Asleep, or the atk-control app has it open: the shell shows a
+            # hint until the watcher says online.
+            info = {"brand": "atk", "name": "ATK mouse", "dpi": -1, "maxDpi": 0,
+                    "stages": [], "poll": -1, "pollRates": [], "battery": -1,
+                    "busy": "has the mouse open" in str(e)}
+        info.update(accel=accel, sensitivity=sensitivity)
+        print(json.dumps(info))
+        return
     info = {
+        "brand": "razer",
         "name": m.name,
         "accel": accel,
         "sensitivity": sensitivity,
@@ -475,7 +681,7 @@ def status():
 
 def main(args):
     if not args:
-        fail("Usage: mouse status|dpi <n>|poll <hz>|accel <flat|adaptive>|sensitivity <x>|restore|watch")
+        fail("Usage: mouse status|dpi <n>|poll <hz>|accel <flat|adaptive>|sensitivity <x>|motion-sync <on|off>|debounce <ms>|sleep <s>|restore|watch")
     command, rest = args[0], args[1:]
 
     try:
@@ -484,18 +690,38 @@ def main(args):
         elif command == "dpi" and len(rest) == 1:
             m = mouse()
             value = int(rest[0])
+            if m.brand == "atk":
+                # atk-control checks the range against the sensor.
+                m.set_dpi(value)
+                return
             if not 100 <= value <= m.max_dpi:
                 fail("DPI must be between 100 and %d" % m.max_dpi)
             set_dpi(m, value)
             save(dpi=value)
         elif command == "poll" and len(rest) == 1:
             value = int(rest[0])
+            m = mouse()
+            if m.brand == "atk":
+                m.write("set_polling", value)
+                return
             if value not in POLL_RATES:
                 fail("Polling rate must be one of " + ", ".join(map(str, POLL_RATES)))
-            mouse().set_poll(value)
+            m.set_poll(value)
             save(poll=value)
+        elif command in ("motion-sync", "debounce", "sleep") and len(rest) == 1:
+            m = mouse()
+            if m.brand != "atk":
+                fail("Only ATK mice have that setting")
+            if command == "motion-sync":
+                if rest[0] not in ("on", "off"):
+                    fail("motion-sync takes on or off")
+                m.write("set_motion_sync", rest[0] == "on")
+            else:
+                m.write("set_debounce" if command == "debounce" else "set_sleep", int(rest[0]))
         elif command == "restore":
-            restore(mouse())
+            m = mouse()
+            if m.brand == "razer":
+                restore(m)
         elif command == "watch":
             watch()
         elif command == "accel" and len(rest) == 1 and rest[0] in ("flat", "adaptive"):
@@ -506,9 +732,16 @@ def main(args):
             accel, _ = saved()
             apply_hyprland(accel, value)
         else:
-            fail("Usage: mouse status|dpi <n>|poll <hz>|accel <flat|adaptive>|sensitivity <x>|restore|watch")
+            fail("Usage: mouse status|dpi <n>|poll <hz>|accel <flat|adaptive>|sensitivity <x>|motion-sync <on|off>|debounce <ms>|sleep <s>|restore|watch")
     except NoAnswer as e:
         fail("The mouse did not answer (%s). Move it to wake it" % e)
+    except ValueError as e:
+        fail(str(e))
+    except Exception as e:
+        # atk-control's own errors (a value out of range and the like).
+        if atk_local is not None and isinstance(e, atk_protocol.ProtocolError):
+            fail(str(e))
+        raise
 
 
 main(sys.argv[1:])
