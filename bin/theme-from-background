@@ -16,12 +16,16 @@ MODE="auto"
 PRINT_ONLY=0
 STYLE=""
 SAVE_STYLE=0
+PICK=""
+LIST=0
 
 while (( $# > 0 )); do
   case "$1" in
     --mode) MODE="${2:-auto}"; shift 2 ;;
     --style) STYLE="${2:-}"; SAVE_STYLE=1; shift 2 ;;
     --print) PRINT_ONLY=1; shift ;;
+    --pick) PICK="${2:-}"; STYLE="curated"; SAVE_STYLE=1; shift 2 ;;
+    --list) LIST=1; shift ;;
     *) break ;;
   esac
 done
@@ -33,14 +37,18 @@ done
 #   soft        a little quieter than the image
 #   muted       about half the image's colour, quiet terminal colours
 #   monochrome  grey surfaces with only a trace of the image's hue
+#   curated     no generated colours: the hand-made scheme (Tinted Theming
+#               library or a bundled theme) that fits the image best, with the
+#               accent taken from the scheme's own colours (bin/theme_match.py).
+#               --list shows the best few, --pick <id> applies one of them.
 STYLE_FILE="$HOME/.local/state/aayork-quickshell/match-style"
 if [[ -z $STYLE ]]; then
   STYLE=$(cat "$STYLE_FILE" 2>/dev/null)
   STYLE=${STYLE:-balanced}
 fi
 
-if [[ -z $1 || ! $MODE =~ ^(dark|light|auto)$ || ! $STYLE =~ ^(vibrant|balanced|soft|muted|monochrome)$ ]]; then
-  echo "Usage: theme-from-background [--mode dark|light|auto] [--style vibrant|balanced|soft|muted|monochrome] [--print] <path-to-image-or-video>" >&2
+if [[ -z $1 || ! $MODE =~ ^(dark|light|auto)$ || ! $STYLE =~ ^(vibrant|balanced|soft|muted|monochrome|curated)$ ]]; then
+  echo "Usage: theme-from-background [--mode dark|light|auto] [--style vibrant|balanced|soft|muted|monochrome|curated] [--list | --pick <scheme-id>] [--print] <path-to-image-or-video>" >&2
   exit 1
 fi
 
@@ -69,6 +77,18 @@ if [[ ${SOURCE,,} =~ \.(mp4|m4v|mov|webm|mkv|avi)$ ]]; then
   fi
 fi
 
+if (( LIST )); then
+  python3 -I "$SHELL_ROOT/bin/theme_match.py" --mode "$MODE" --top 8 "$SAMPLE"
+  exit
+fi
+
+if [[ $STYLE == curated ]]; then
+  if [[ -z $PICK ]]; then
+    PICK=$(python3 -I "$SHELL_ROOT/bin/theme_match.py" --mode "$MODE" --top 1 "$SAMPLE" | awk '{print $2}')
+  fi
+  COLORS_TOML=$([[ -n $PICK ]] && python3 -I "$SHELL_ROOT/bin/theme_match.py" --mode "$MODE" --pick "$PICK" "$SAMPLE") ||
+    { echo "Could not match a scheme to $SOURCE" >&2; exit 1; }
+else
 COLORS_TOML=$(python3 - "$SAMPLE" "$MODE" "$STYLE" <<'PY'
 # All colour work is in OKLCH (lightness, chroma, hue as the eye sees them).
 # The picture decides how colourful the theme is; nothing has a minimum
@@ -306,6 +326,7 @@ for key in order:
     print() if key is None else print('{:<18} = "{}"'.format(key, colors[key]))
 PY
 ) || { echo "Could not extract colors from $SOURCE" >&2; exit 1; }
+fi
 
 if (( PRINT_ONLY )); then
   printf '%s\n' "$COLORS_TOML"

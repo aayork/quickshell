@@ -128,7 +128,8 @@ Scope {
   // Builds a palette from the current background and applies it as the
   // generated "Wallpaper" theme.
   // How colourful a matched theme is, strongest first: vibrant, balanced,
-  // soft, muted or monochrome. theme-from-background remembers the last one.
+  // soft, muted or monochrome; or curated, which picks a hand-made scheme
+  // instead of generating one. theme-from-background remembers the last one.
   property string matchStyle: "balanced"
 
   function matchTheme(style) {
@@ -780,14 +781,16 @@ Scope {
                          balanced: "The image's colour on tinted surfaces",
                          soft: "Gentler colour throughout",
                          muted: "Nearly neutral, with a soft accent",
-                         monochrome: "Grey, with only a trace of the image" })[root.matchStyle] || ""
+                         monochrome: "Grey, with only a trace of the image",
+                         curated: "The hand-made scheme that fits the image best" })[root.matchStyle] || ""
                 Segmented {
                   options: [
                     { label: "Vibrant", value: "vibrant" },
                     { label: "Balanced", value: "balanced" },
                     { label: "Soft", value: "soft" },
                     { label: "Muted", value: "muted" },
-                    { label: "Mono", value: "monochrome" }
+                    { label: "Mono", value: "monochrome" },
+                    { label: "Curated", value: "curated" }
                   ]
                   current: root.matchStyle
                   onPicked: function(value) { root.matchTheme(value) }
