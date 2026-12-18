@@ -21,10 +21,10 @@
   const MIN_W = 240;
   const MIN_H = 135;
   const HIDE_DELAY = 1500;
-  // Room left under the button for the page's player controls; YouTube's
-  // progress bar sits well above its control row.
+  // Room left under the button for the page's player controls. Other players
+  // often stack a progress/time row on top of the buttons, about 90px in all.
   const YOUTUBE = /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname);
-  const CONTROLS_GAP = YOUTUBE ? 72 : 64;
+  const CONTROLS_GAP = YOUTUBE ? 72 : 104;
 
   const host = document.createElement("div");
   host.style.cssText =
