@@ -80,7 +80,7 @@ Item {
             ctx.lineWidth = 1
             ctx.beginPath(); ctx.moveTo(Math.round(x0) + 0.5, root.padTop - 14); ctx.lineTo(Math.round(x0) + 0.5, root.padTop + root.plotH); ctx.stroke()
           }
-          ctx.fillStyle = root.css(fg, 0.7)
+          ctx.fillStyle = root.css(fg, 0.9)
           ctx.textAlign = "left"
           ctx.fillText(i === 0 ? "Now" : Lib.dayName(root.times[i], false), x0 + 4, root.padTop - 12)
         }
@@ -93,7 +93,7 @@ Item {
         var y = Math.round(root.yAt(v)) + 0.5
         ctx.strokeStyle = root.css(fg, 0.07)
         ctx.beginPath(); ctx.moveTo(root.padLeft, y); ctx.lineTo(root.padLeft + root.plotW, y); ctx.stroke()
-        ctx.fillStyle = root.css(fg, 0.5)
+        ctx.fillStyle = root.css(fg, 0.8)
         ctx.fillText(root.fmt(v) + root.unit, root.padLeft - 6, y)
       }
 
@@ -103,7 +103,7 @@ Item {
       for (var h = 0; h < root.count; h++) {
         var hr = Lib.parse(root.times[h]).getHours()
         if (hr % 3 !== 0) continue
-        ctx.fillStyle = root.css(fg, 0.5)
+        ctx.fillStyle = root.css(fg, 0.8)
         ctx.fillText(Lib.hourLabel(root.times[h]), root.xAt(h), root.padTop + root.plotH + 6)
       }
 
@@ -191,7 +191,7 @@ Item {
       spacing: 2
       Label {
         text: root.hover >= 0 ? Lib.dayName(root.times[root.hover], true) + " " + Lib.hourLong(root.times[root.hover]) : ""
-        font.pixelSize: Theme.fontSmall; color: Theme.dim
+        font.pixelSize: Theme.fontSmall; color: Theme.foreground
       }
       Repeater {
         model: root.series

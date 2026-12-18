@@ -448,8 +448,8 @@ Item {
         }
         Item {
           width: 110; height: 12
-          Label { anchors.left: parent.left; text: "Light"; font.pixelSize: 9; color: Theme.dim }
-          Label { anchors.right: parent.right; text: "Heavy"; font.pixelSize: 9; color: Theme.dim }
+          Label { anchors.left: parent.left; text: "Light"; font.pixelSize: 9; color: Theme.foreground }
+          Label { anchors.right: parent.right; text: "Heavy"; font.pixelSize: 9; color: Theme.foreground }
         }
       }
     }
@@ -460,6 +460,6 @@ Item {
     anchors.leftMargin: 6; anchors.bottomMargin: 44
     text: "Map: Esri, HERE, Garmin, © OpenStreetMap · Places: Natural Earth · Radar: RainViewer"
     font.pixelSize: 9
-    color: Theme.alpha(Theme.foreground, 0.55)
+    color: Theme.alpha(Theme.foreground, 0.8)
   }
 }

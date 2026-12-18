@@ -67,6 +67,8 @@ Scope {
   readonly property color cyan: Theme.pick("cyan", "#73b0b5")
   readonly property color orange: Theme.pick("orange", "#c29b84")
   readonly property color magenta: Theme.pick("magenta", "#b384c2")
+  // Secondary text: mostly foreground, so it stays readable over the sky.
+  readonly property color dim: Qt.tint(Theme.foreground, Theme.alpha(Theme.dim, 0.3))
 
   function hours(field, n) { return f ? f.hourly[field].slice(hi, hi + n) : [] }
   function daily(field, i) { return f ? f.daily[field][i] : null }
@@ -109,7 +111,7 @@ Scope {
     default property alias content: body.data
     property alias body: body
     radius: Theme.controlRadius
-    color: Theme.alpha(Theme.background, 0.62)
+    color: Theme.alpha(Theme.background, 0.75)
     border.width: 1
     border.color: Theme.alpha(Theme.foreground, 0.08)
     implicitHeight: body.implicitHeight + (card.title !== "" ? 40 : 24)
@@ -118,8 +120,8 @@ Scope {
       visible: card.title !== ""
       x: 12; y: 10
       spacing: 6
-      Label { visible: card.glyph !== 0; text: card.glyph ? Icons.glyph(card.glyph) : ""; color: Theme.dim; font.pixelSize: Theme.fontSmall }
-      Label { text: card.title.toUpperCase(); color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: 0.8 }
+      Label { visible: card.glyph !== 0; text: card.glyph ? Icons.glyph(card.glyph) : ""; color: root.dim; font.pixelSize: Theme.fontSmall }
+      Label { text: card.title.toUpperCase(); color: root.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: 0.8 }
     }
     ColumnLayout {
       id: body
@@ -145,7 +147,7 @@ Scope {
     Label { visible: tile.detail !== ""; text: tile.detail; color: Theme.foreground; Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 2 }
     Label {
       text: tile.note
-      color: Theme.dim
+      color: root.dim
       font.pixelSize: Theme.fontSmall
       wrapMode: Text.WordWrap
       elide: Text.ElideNone
@@ -260,19 +262,19 @@ Scope {
                 Label {
                   visible: chip.index === 0
                   text: Icons.glyph(0xF02DC)
-                  color: chip.current ? Theme.accent : Theme.dim
+                  color: chip.current ? Theme.accent : root.dim
                 }
                 Label { text: chip.modelData.name; color: chip.current ? Theme.brightForeground : Theme.foreground }
                 Label {
                   readonly property var e: Weather.store[chip.placeKey]
                   visible: !!(e && e.forecast)
                   text: e && e.forecast ? Lib.deg(e.forecast.current.temperature_2m) : ""
-                  color: Theme.dim
+                  color: root.dim
                 }
                 Label {
                   visible: chip.index > 0 && chipMouse.containsMouse
                   text: Icons.close
-                  color: closeMouse.containsMouse ? Theme.red : Theme.dim
+                  color: closeMouse.containsMouse ? Theme.red : root.dim
                   MouseArea { id: closeMouse; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; onClicked: Weather.removePlace(chip.placeKey) }
                 }
               }
@@ -316,10 +318,18 @@ Scope {
 
           Item { Layout.fillWidth: true }
 
-          Label {
-            text: Weather.loading ? "Updating…" : root.entry && root.entry.failed ? "Couldn't reach the weather service" : root.ago(root.entry ? root.entry.fetchedAt : 0)
-            color: root.entry && root.entry.failed ? Theme.red : Theme.alpha(Theme.brightForeground, 0.75)
-            font.pixelSize: Theme.fontSmall
+          // On a pill so it stays readable over the sun glow.
+          Rectangle {
+            implicitWidth: updated.implicitWidth + 16; implicitHeight: 30
+            radius: Theme.controlRadius
+            color: Theme.alpha(Theme.background, 0.55)
+            Label {
+              id: updated
+              anchors.centerIn: parent
+              text: Weather.loading ? "Updating…" : root.entry && root.entry.failed ? "Couldn't reach the weather service" : root.ago(root.entry ? root.entry.fetchedAt : 0)
+              color: root.entry && root.entry.failed ? Theme.red : Theme.brightForeground
+              font.pixelSize: Theme.fontSmall
+            }
           }
           Rectangle {
             implicitWidth: 30; implicitHeight: 30
@@ -373,9 +383,9 @@ Scope {
                 Label {
                   Layout.fillWidth: true
                   text: alertCard.modelData.expires ? "until " + Qt.formatDateTime(new Date(alertCard.modelData.ends || alertCard.modelData.expires), "ddd h:mm AP") : ""
-                  color: Theme.dim; font.pixelSize: Theme.fontSmall
+                  color: root.dim; font.pixelSize: Theme.fontSmall
                 }
-                Label { text: alertCard.expanded ? Icons.chevronDown : Icons.chevronRight; color: Theme.dim }
+                Label { text: alertCard.expanded ? Icons.chevronDown : Icons.chevronRight; color: root.dim }
               }
               Label {
                 Layout.fillWidth: true
@@ -388,7 +398,7 @@ Scope {
                 Layout.fillWidth: true
                 text: ((alertCard.modelData.description || "") + (alertCard.modelData.instruction ? "\n\n" + alertCard.modelData.instruction : "")).replace(/\n(?!\n)/g, " ")
                 wrapMode: Text.WordWrap; elide: Text.ElideNone
-                color: Theme.dim; font.pixelSize: Theme.fontSmall
+                color: root.dim; font.pixelSize: Theme.fontSmall
               }
             }
             MouseArea { anchors.fill: parent; onClicked: root.openAlert = alertCard.expanded ? -1 : alertCard.index }
@@ -488,7 +498,7 @@ Scope {
                 Label {
                   anchors.horizontalCenter: parent.horizontalCenter
                   text: parent.index === 0 ? "Now" : Lib.hourLabel(strip.times[parent.index])
-                  color: parent.index === 0 ? Theme.brightForeground : Theme.dim
+                  color: parent.index === 0 ? Theme.brightForeground : root.dim
                   font.pixelSize: Theme.fontSmall
                 }
                 Label {
@@ -575,7 +585,7 @@ Scope {
           }
           Label {
             Layout.fillWidth: true
-            color: Theme.dim
+            color: root.dim
             font.pixelSize: Theme.fontSmall
             wrapMode: Text.WordWrap; elide: Text.ElideNone
             text: ({
@@ -629,7 +639,7 @@ Scope {
                   text: p >= 10 ? p + "%" : ""
                   color: root.cyan; font.pixelSize: Theme.fontSmall
                 }
-                Label { Layout.preferredWidth: 34; text: Lib.deg(root.f.daily.temperature_2m_min[dayRow.i]); color: Theme.dim; horizontalAlignment: Text.AlignRight }
+                Label { Layout.preferredWidth: 34; text: Lib.deg(root.f.daily.temperature_2m_min[dayRow.i]); color: root.dim; horizontalAlignment: Text.AlignRight }
                 // Range bar against the whole 10 days.
                 Item {
                   Layout.fillWidth: true
@@ -681,7 +691,7 @@ Scope {
                 ColumnLayout {
                   spacing: 0
                   Label { text: airCard.level ? airCard.level.word : ""; color: Theme.brightForeground }
-                  Label { text: "US AQI"; color: Theme.dim; font.pixelSize: Theme.fontSmall }
+                  Label { text: "US AQI"; color: root.dim; font.pixelSize: Theme.fontSmall }
                 }
               }
               Meter {
@@ -693,7 +703,7 @@ Scope {
                 visible: !!root.air
                 Layout.fillWidth: true
                 text: root.air ? Lib.aqiLevel(root.air.us_aqi).note : ""
-                color: Theme.dim; font.pixelSize: Theme.fontSmall
+                color: root.dim; font.pixelSize: Theme.fontSmall
                 wrapMode: Text.WordWrap; elide: Text.ElideNone
               }
               GridLayout {
@@ -716,7 +726,7 @@ Scope {
                     Layout.fillWidth: true
                     spacing: 0
                     Label { text: modelData.n + "  " + (root.air && root.air[modelData.k] !== null ? Math.round(root.air[modelData.k]) : "–"); color: Theme.foreground; font.pixelSize: Theme.fontSmall }
-                    Label { text: modelData.tip + " · µg/m³"; color: Theme.dim; font.pixelSize: 10 }
+                    Label { text: modelData.tip + " · µg/m³"; color: root.dim; font.pixelSize: 10 }
                   }
                 }
               }
@@ -731,13 +741,13 @@ Scope {
                 visible: pollen.length > 0
                 Layout.fillWidth: true
                 text: "Pollen (grains/m³): " + pollen.join(" · ")
-                color: Theme.dim; font.pixelSize: Theme.fontSmall
+                color: root.dim; font.pixelSize: Theme.fontSmall
                 wrapMode: Text.WordWrap; elide: Text.ElideNone
               }
               Label {
                 visible: !root.air
                 text: "Air quality not available here yet."
-                color: Theme.dim
+                color: root.dim
               }
             }
 
@@ -793,7 +803,7 @@ Scope {
                 Item { Layout.fillWidth: true }
                 Label {
                   text: root.f ? Lib.duration(root.daily("daylight_duration", root.di)) + " of daylight" : ""
-                  color: Theme.dim; font.pixelSize: Theme.fontSmall
+                  color: root.dim; font.pixelSize: Theme.fontSmall
                 }
                 Item { Layout.fillWidth: true }
                 Label { text: Lib.clock(skyCard.set) + " " + Icons.glyph(0xF059B); color: Theme.foreground }
@@ -803,7 +813,7 @@ Scope {
                 text: root.daylightDelta === 0 ? "" : (root.daylightDelta > 0 ? "Days are getting longer: " : "Days are getting shorter: ")
                   + Math.round(Math.abs(root.daylightDelta) / 60) + " min " + (root.daylightDelta > 0 ? "more" : "less") + " than yesterday. "
                   + (root.f ? "About " + Lib.duration(root.daily("sunshine_duration", root.di)) + " of actual sunshine expected." : "")
-                color: Theme.dim; font.pixelSize: Theme.fontSmall
+                color: root.dim; font.pixelSize: Theme.fontSmall
                 wrapMode: Text.WordWrap; elide: Text.ElideNone
               }
               Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.separator; Layout.topMargin: 4; Layout.bottomMargin: 4 }
@@ -815,7 +825,7 @@ Scope {
                   Label { text: skyCard.moon.name; color: Theme.brightForeground }
                   Label {
                     text: Math.round(skyCard.moon.illumination * 100) + "% lit · " + (skyCard.moon.name === "Full moon" ? "full now" : "full in " + Math.round(skyCard.moon.daysToFull) + " days")
-                    color: Theme.dim; font.pixelSize: Theme.fontSmall
+                    color: root.dim; font.pixelSize: Theme.fontSmall
                   }
                 }
               }
@@ -856,7 +866,7 @@ Scope {
             corner: Item {
               width: 56; height: 56
               Rectangle { anchors.fill: parent; radius: 28; color: "transparent"; border.width: 1; border.color: Theme.alpha(Theme.foreground, 0.2) }
-              Label { anchors.horizontalCenter: parent.horizontalCenter; y: 1; text: "N"; font.pixelSize: 9; color: Theme.dim }
+              Label { anchors.horizontalCenter: parent.horizontalCenter; y: 1; text: "N"; font.pixelSize: 9; color: root.dim }
               Canvas {
                 anchors.fill: parent
                 rotation: root.c ? root.c.wind_direction_10m + 180 : 0
@@ -920,14 +930,14 @@ Scope {
                 Row {
                   required property var modelData
                   spacing: 6
-                  Label { width: 32; text: modelData.n; color: Theme.dim; font.pixelSize: 10 }
+                  Label { width: 32; text: modelData.n; color: root.dim; font.pixelSize: 10 }
                   Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: cloudTile.width - 24 - 32 - 6 - 40; height: 4; radius: 2
                     color: Theme.alpha(Theme.foreground, 0.1)
                     Rectangle { width: parent.width * (root.c ? root.c[modelData.k] / 100 : 0); height: parent.height; radius: 2; color: Theme.foreground }
                   }
-                  Label { text: root.c ? Math.round(root.c[modelData.k]) + "%" : ""; color: Theme.dim; font.pixelSize: 10 }
+                  Label { text: root.c ? Math.round(root.c[modelData.k]) + "%" : ""; color: root.dim; font.pixelSize: 10 }
                 }
               }
             }
@@ -1013,7 +1023,7 @@ Scope {
               anchors.verticalCenter: parent.verticalCenter
               x: 10
               Label { text: modelData.name; color: Theme.brightForeground }
-              Label { text: [modelData.region, modelData.country].filter(s => !!s).join(", "); color: Theme.dim; font.pixelSize: Theme.fontSmall }
+              Label { text: [modelData.region, modelData.country].filter(s => !!s).join(", "); color: root.dim; font.pixelSize: Theme.fontSmall }
             }
             MouseArea {
               id: resMouse; anchors.fill: parent; hoverEnabled: true
